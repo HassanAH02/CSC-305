@@ -12,8 +12,11 @@ from app import campus_plan as cp  # noqa: E402  (pure Python, no Tkinter)
 try:
     import tkinter as tk
 
-    _root = tk.Tk()
-    _root.destroy()
+    # One Tk interpreter for the whole module; each test uses its own Toplevel.
+    # Creating many Tk() instances in one process intermittently fails on
+    # Windows runners ("Can't find a usable init.tcl").
+    _ROOT = tk.Tk()
+    _ROOT.withdraw()
     HAVE_TK = True
 except Exception:  # no tkinter module or no display
     HAVE_TK = False
@@ -86,7 +89,7 @@ class TestCampusMapPage(unittest.TestCase):
         self.gui, self.cm = gui, campus_map
         self._old_settings = gui.SETTINGS_PATH
         gui.SETTINGS_PATH = os.path.join(tempfile.mkdtemp(), "settings.json")
-        self.root = tk.Tk()
+        self.root = tk.Toplevel(_ROOT)
         self.root.geometry("1400x880")
         self.app = gui.ResourceOptimizerApp(self.root, ResourceDatabase(":memory:"), settings={})
         self.app.show_page("map")
