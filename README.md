@@ -30,12 +30,17 @@ python -m pytest               # full test suite (pip install -e ".[dev]" first)
 
 After `pip install -e .` the app is also available as `smart-university-optimizer`. By default the database lives in `~/.smart_university_optimizer/optimizer.db` (override with `--db` or the `SURO_DB_PATH` environment variable). On Linux, `python3-tk` must be installed.
 
+The desktop app has a light and a dark theme (toggle in the header or with Ctrl+D, Cmd+D on macOS), sidebar navigation (Ctrl+1 to Ctrl+7), a clickable room-by-slot timetable, CSV export for bookings, search results and the audit log, and remembers your theme, window size and last page.
+
+![Dashboard](docs/screenshots/light_dashboard.png)
+![Timetable, dark mode](docs/screenshots/dark_timetable.png)
+
 | Path | Contents |
 |---|---|
 | `app/database.py` | SQLite schema, triggers, ACID booking and cancel (MySQL reference DDL too) |
 | `app/nl2sql.py` | Natural language to parameterized SQL, with guardrails |
 | `app/matcher.py` | Hardware matcher and peak-utilization forecaster |
-| `app/gui.py` | Tkinter desktop GUI |
+| `app/gui.py` | Desktop GUI: sidebar app with dashboard, visual timetable, bookings, AI search, matcher, forecast and audit log; dark/light theme |
 | `app/selftest.py`, `tests/` | Self-test suite and unit tests (run in CI on Windows, macOS and Linux) |
 | `schema/schema_mysql.sql` | MySQL 8 production DDL |
 | `docs/diagrams/` | PlantUML ER, use-case, class and sequence diagrams |
