@@ -11,11 +11,20 @@ try:
     import tkinter as tk
     from tkinter import ttk
 
-    _root = tk.Tk()
-    _root.destroy()
+    # One Tk interpreter for the whole module; each test works in its own Toplevel.
+    # Creating many Tk() instances in one process intermittently fails on Windows
+    # runners ("invalid command name tcl_findLibrary").
+    _ROOT = tk.Tk()
+    _ROOT.withdraw()
     HAVE_TK = True
 except Exception:  # no tkinter module or no display
     HAVE_TK = False
+
+
+def _window():
+    win = tk.Toplevel(_ROOT)
+    win.withdraw()
+    return win
 
 
 @unittest.skipUnless(HAVE_TK, "Tkinter display not available")
@@ -28,8 +37,7 @@ class TestSignInScreen(unittest.TestCase):
         self.admin_gui = admin_gui
         self.db = ResourceDatabase(":memory:", seed_demo=False)
         self.accounts = AccountService(self.db)
-        self.root = tk.Tk()
-        self.root.withdraw()
+        self.root = _window()
         self.screen = admin_gui.SignInScreen(self.root, self.db, self.accounts, admin_gui.ui.LIGHT)
 
     def tearDown(self):
@@ -89,8 +97,7 @@ class TestAdminPages(unittest.TestCase):
         self.admin = self.accounts.authenticate("halhashim", DEMO_PASSWORD)
         self.student = self.accounts.authenticate("salsafwan", DEMO_PASSWORD)
         self.signed_out = False
-        self.root = tk.Tk()
-        self.root.withdraw()
+        self.root = _window()
 
     def tearDown(self):
         self.gui.SETTINGS_PATH = self._old_settings
