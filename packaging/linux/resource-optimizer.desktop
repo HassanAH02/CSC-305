@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Smart University Resource Optimizer
+Comment=Book labs and study rooms at IAU CCSIT
+Exec=resource-optimizer
+Icon=resource-optimizer
+Terminal=false
+Categories=Education;Office;
