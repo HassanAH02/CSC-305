@@ -32,6 +32,18 @@ After `pip install -e .` the app is also available as `smart-university-optimize
 
 The desktop app has a light and a dark theme (toggle in the header or with Ctrl+D, Cmd+D on macOS), sidebar navigation (Ctrl+1 to Ctrl+7), a clickable room-by-slot timetable, CSV export for bookings, search results and the audit log, and remembers your theme, window size and last page.
 
+### Accounts and administration
+
+The app now opens on a sign-in screen. On first launch it asks you to create the administrator account and can add sample rooms, accounts and bookings (sample accounts use the password `Demo2026!` and must change it at first sign-in).
+
+* Passwords are stored as salted PBKDF2-SHA256 hashes (600,000 iterations), never in plain text. Five wrong passwords lock the account for 5 minutes.
+* Roles are Student, Faculty and Administrator. Students and Faculty can book and cancel their own bookings. Administrators also see the **Audit Log**, **Rooms**, **Users** and **Time Slots** pages.
+* **Rooms**: add rooms, edit their hardware and software, close a room for booking, or delete one that was never booked.
+* **Users**: create accounts, change roles, reset passwords (the user must pick a new one at next sign-in) and disable access. You can't remove the last administrator or your own admin rights.
+* **Time slots**: add, edit, close or delete daily booking periods. Overlapping slots are rejected, and slots that already have bookings can be closed but not changed.
+* Every sign-in and admin change is written to the audit log. Permission checks run in `app/accounts.py`, so they hold even outside the GUI.
+* Databases from the earlier demo version are upgraded automatically; the first-run screen then lets you claim an existing username as administrator.
+
 ![Dashboard](docs/screenshots/light_dashboard.png)
 ![Timetable, dark mode](docs/screenshots/dark_timetable.png)
 
@@ -40,6 +52,8 @@ The desktop app has a light and a dark theme (toggle in the header or with Ctrl+
 | `app/database.py` | SQLite schema, triggers, ACID booking and cancel (MySQL reference DDL too) |
 | `app/nl2sql.py` | Natural language to parameterized SQL, with guardrails |
 | `app/matcher.py` | Hardware matcher and peak-utilization forecaster |
+| `app/accounts.py`, `app/security.py` | Sign-in, password hashing, roles, and admin management of rooms, users and time slots |
+| `app/admin_gui.py` | Sign-in / first-run screen and the admin pages |
 | `app/gui.py` | Desktop GUI: sidebar app with dashboard, visual timetable, bookings, AI search, matcher, forecast and audit log; dark/light theme |
 | `app/selftest.py`, `tests/` | Self-test suite and unit tests (run in CI on Windows, macOS and Linux) |
 | `schema/schema_mysql.sql` | MySQL 8 production DDL |

@@ -17,7 +17,7 @@ Highlights
 Integration points for other modules (e.g. login / admin screens):
     app.add_page(key, title, icon, builder, admin_only=False)
     app.set_current_user(user_dict)
-    app.on_sign_out = callable           # shows a "Sign out" button when set
+    app.enable_sign_in_mode(on_sign_out) # name + "Sign out" instead of the profile picker
     app.register_refresh(callback)       # called by app.refresh_all()
     app.time_slots()                     # db.get_time_slots() or TIME_SLOTS
     app.palette                          # active colour dict
@@ -181,6 +181,128 @@ def greeting() -> str:
     if hour < 18:
         return "Good afternoon"
     return "Good evening"
+
+
+def build_fonts(root: tk.Misc) -> Dict[str, Any]:
+    """Platform-native UI fonts; also sets Tk's default fonts to match."""
+    if sys.platform == "darwin":
+        ui = pick_font(root, ["SF Pro Text", "Helvetica Neue", "Helvetica"], "TkDefaultFont")
+        mono = pick_font(root, ["SF Mono", "Menlo", "Monaco"], "TkFixedFont")
+        base = 13
+    elif sys.platform.startswith("win"):
+        ui = pick_font(root, ["Segoe UI Variable Text", "Segoe UI"], "TkDefaultFont")
+        mono = pick_font(root, ["Cascadia Mono", "Consolas"], "TkFixedFont")
+        base = 10
+    else:
+        ui = pick_font(root, ["Inter", "Cantarell", "Ubuntu", "Noto Sans", "DejaVu Sans"], "TkDefaultFont")
+        mono = pick_font(root, ["JetBrains Mono", "Ubuntu Mono", "DejaVu Sans Mono"], "TkFixedFont")
+        base = 10
+    fonts = {
+        "small": (ui, base - 1),
+        "small_bold": (ui, base - 1, "bold"),
+        "body": (ui, base),
+        "body_bold": (ui, base, "bold"),
+        "body_lg": (ui, base + 2),
+        "h3": (ui, base + 3, "bold"),
+        "h2": (ui, base + 5, "bold"),
+        "h1": (ui, base + 10, "bold"),
+        "stat": (ui, base + 16, "bold"),
+        "brand": (ui, base + 3, "bold"),
+        "nav": (ui, base + 1),
+        "icon": (ui, base + 4),
+        "mono": (mono, base),
+    }
+    default = tkfont.nametofont("TkDefaultFont")
+    default.configure(family=ui, size=base)
+    for name in ("TkTextFont", "TkMenuFont", "TkHeadingFont"):
+        try:
+            tkfont.nametofont(name).configure(family=ui, size=base)
+        except tk.TclError:
+            pass
+    return fonts
+
+
+def configure_styles(root: tk.Misc, s: ttk.Style, p: Dict[str, str], f: Dict[str, Any]) -> None:
+    """Apply the palette to every shared ttk style (used by the app and the sign-in screen)."""
+    root.configure(bg=p["bg"])
+    s.configure(".", background=p["bg"], foreground=p["text"], fieldbackground=p["surface"],
+                bordercolor=p["border"], lightcolor=p["border"], darkcolor=p["border"],
+                troughcolor=p["surface_alt"], selectbackground=p["primary"], selectforeground=p["on_primary"],
+                insertcolor=p["text"], focuscolor=p["primary"], font=f["body"], arrowcolor=p["muted"])
+    s.configure("TFrame", background=p["bg"])
+    s.configure("Page.TFrame", background=p["bg"])
+    s.configure("Card.TFrame", background=p["surface"], bordercolor=p["border"], relief="solid", borderwidth=1)
+    s.configure("CardBody.TFrame", background=p["surface"], borderwidth=0, relief="flat")
+    s.configure("Header.TFrame", background=p["surface"])
+    s.configure("Status.TFrame", background=p["surface"])
+    s.configure("TLabel", background=p["bg"], foreground=p["text"])
+    s.configure("H1.TLabel", background=p["bg"], foreground=p["text"], font=f["h1"])
+    s.configure("PageMuted.TLabel", background=p["bg"], foreground=p["muted"], font=f["body"])
+    s.configure("Card.TLabel", background=p["surface"], foreground=p["text"], font=f["body"])
+    s.configure("CardTitle.TLabel", background=p["surface"], foreground=p["text"], font=f["h3"])
+    s.configure("CardTitleSmall.TLabel", background=p["surface"], foreground=p["primary"], font=f["body_bold"])
+    s.configure("CardDanger.TLabel", background=p["surface"], foreground=p["danger"], font=f["body_bold"])
+    s.configure("CardMuted.TLabel", background=p["surface"], foreground=p["muted"], font=f["small"])
+    s.configure("CardCaption.TLabel", background=p["surface"], foreground=p["muted"], font=f["small_bold"])
+    s.configure("Stat.TLabel", background=p["surface"], foreground=p["text"], font=f["stat"])
+    s.configure("Field.TLabel", background=p["surface"], foreground=p["muted"], font=f["small_bold"])
+    s.configure("Header.TLabel", background=p["surface"], foreground=p["text"], font=f["body"])
+    s.configure("HeaderMuted.TLabel", background=p["surface"], foreground=p["muted"], font=f["small"])
+    s.configure("Status.TLabel", background=p["surface"], foreground=p["muted"], font=f["small"])
+    s.configure("StatusOk.TLabel", background=p["surface"], foreground=p["success"], font=f["small"])
+
+    def button(name: str, bg: str, fg: str, hover: str, border: str, pad: Any = (16, 8), font: Any = None) -> None:
+        s.configure(name, background=bg, foreground=fg, bordercolor=border, lightcolor=bg, darkcolor=bg,
+                    focuscolor=bg, padding=pad, relief="flat", font=font or f["body_bold"])
+        s.map(name, background=[("pressed", hover), ("active", hover)],
+              lightcolor=[("active", hover)], darkcolor=[("active", hover)],
+              foreground=[("disabled", p["muted"])])
+
+    button("TButton", p["surface"], p["text"], p["surface_alt"], p["border"])
+    button("Accent.TButton", p["primary"], p["on_primary"], p["primary_hover"], p["primary"])
+    button("Danger.TButton", p["danger"], p["on_primary"], p["danger_hover"], p["danger"])
+    button("Ghost.TButton", p["surface"], p["text"], p["surface_alt"], p["border"], pad=(12, 6), font=f["body"])
+    button("Chip.TButton", p["surface_alt"], p["muted"], p["primary_soft"], p["border"], pad=(10, 4), font=f["small"])
+    button("Seg.TButton", p["surface"], p["muted"], p["surface_alt"], p["border"], pad=(10, 5), font=f["small_bold"])
+    button("SegActive.TButton", p["primary_soft"], p["primary"] if p["name"] == "light" else p["text"],
+           p["primary_soft"], p["primary"], pad=(10, 5), font=f["small_bold"])
+    s.configure("Card.TCheckbutton", background=p["surface"], foreground=p["text"], font=f["body"])
+    s.map("Card.TCheckbutton", background=[("active", p["surface"])])
+    button("Header.TButton", p["surface"], p["text"], p["surface_alt"], p["border"], pad=(12, 6), font=f["body"])
+
+    s.configure("TEntry", fieldbackground=p["surface"], foreground=p["text"], bordercolor=p["border"],
+                lightcolor=p["border"], darkcolor=p["border"], padding=(8, 4), insertcolor=p["text"])
+    s.map("TEntry", bordercolor=[("focus", p["primary"])], lightcolor=[("focus", p["primary"])])
+    s.configure("Search.TEntry", padding=(12, 6))
+    s.map("Search.TEntry", bordercolor=[("focus", p["primary"])], lightcolor=[("focus", p["primary"])])
+    for name in ("TCombobox", "TSpinbox"):
+        s.configure(name, fieldbackground=p["surface"], foreground=p["text"], background=p["surface"],
+                    bordercolor=p["border"], lightcolor=p["border"], darkcolor=p["border"],
+                    arrowcolor=p["muted"], padding=(8, 4), selectbackground=p["surface"], selectforeground=p["text"])
+        s.map(name, fieldbackground=[("readonly", p["surface"])], foreground=[("readonly", p["text"])],
+              bordercolor=[("focus", p["primary"])], background=[("active", p["surface_alt"])],
+              selectbackground=[("readonly", p["surface"])], selectforeground=[("readonly", p["text"])])
+    root.option_add("*TCombobox*Listbox.background", p["surface"])
+    root.option_add("*TCombobox*Listbox.foreground", p["text"])
+    root.option_add("*TCombobox*Listbox.selectBackground", p["primary"])
+    root.option_add("*TCombobox*Listbox.selectForeground", p["on_primary"])
+    root.option_add("*TCombobox*Listbox.font", f["body"])
+    s.configure("Treeview", background=p["surface"], fieldbackground=p["surface"], foreground=p["text"],
+                rowheight=int(f["body"][1] * 3.2), borderwidth=0, relief="flat", font=f["body"])
+    s.map("Treeview", background=[("selected", p["selection"])], foreground=[("selected", p["selection_text"])])
+    s.configure("Treeview.Heading", background=p["surface_alt"], foreground=p["muted"], font=f["small_bold"],
+                relief="flat", borderwidth=0, padding=(8, 8), bordercolor=p["border"],
+                lightcolor=p["surface_alt"], darkcolor=p["surface_alt"])
+    s.map("Treeview.Heading", background=[("active", p["border"])])
+    s.layout("Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
+    s.configure("Vertical.TScrollbar", background=p["surface_alt"], troughcolor=p["surface"],
+                bordercolor=p["surface"], lightcolor=p["surface_alt"], darkcolor=p["surface_alt"],
+                arrowcolor=p["muted"], gripcount=0)
+    s.map("Vertical.TScrollbar", background=[("active", p["border"])])
+    s.configure("Horizontal.TScrollbar", background=p["surface_alt"], troughcolor=p["surface"],
+                bordercolor=p["surface"], lightcolor=p["surface_alt"], darkcolor=p["surface_alt"],
+                arrowcolor=p["muted"], gripcount=0)
+    s.map("Horizontal.TScrollbar", background=[("active", p["border"])])
 
 
 # -----------------------------------------------------------------------------
@@ -811,9 +933,9 @@ class TimetablePage(Page):
             return
         if not self.fac_var.get() or not self.slot_var.get():
             return
-        user = app.current_user
+        user = app.acting_user()
         if not user:
-            messagebox.showerror("Not signed in", "Please choose a user first.", parent=app.root)
+            messagebox.showerror("Not signed in", "No active user. Please sign in again.", parent=app.root)
             return
         fac_id = int(self.fac_var.get().split(":")[0])
         ok, msg = app.db.create_booking(fac_id, user["user_id"], date, self.slot_var.get(), self.purpose_var.get())
@@ -1076,7 +1198,12 @@ class AuditPage(Page):
 
 class ResourceOptimizerApp:
     def __init__(self, root: tk.Tk, db: ResourceDatabase, nl2sql: Optional[NL2SQLEngine] = None,
-                 ml: Optional[HardwareAndMLEngine] = None, settings: Optional[Dict[str, Any]] = None):
+                 ml: Optional[HardwareAndMLEngine] = None, settings: Optional[Dict[str, Any]] = None,
+                 accounts: Optional[Any] = None, user: Optional[Dict[str, Any]] = None,
+                 on_sign_out: Optional[Callable[[], None]] = None):
+        """``accounts`` (an :class:`app.accounts.AccountService`) adds the admin pages and
+        password change; ``user`` + ``on_sign_out`` run the app for a signed-in user
+        instead of showing the demo profile picker."""
         self.root = root
         self.db = db
         self.nl2sql = nl2sql or NL2SQLEngine(db)
@@ -1084,6 +1211,7 @@ class ResourceOptimizerApp:
         self.settings = settings if settings is not None else load_settings()
         self.palette: Dict[str, str] = PALETTES.get(self.settings.get("theme", "light"), LIGHT)
         self.current_user: Optional[Dict[str, Any]] = None
+        self.accounts = accounts
         self.on_sign_out: Optional[Callable[[], None]] = None
         self.pages: Dict[str, Page] = {}
         self.nav_items: Dict[str, Dict[str, Any]] = {}
@@ -1105,12 +1233,21 @@ class ResourceOptimizerApp:
 
         self._build_shell()
         self._build_pages()
+        if accounts is not None:
+            from .admin_gui import add_admin_pages
+
+            add_admin_pages(self, accounts)
         self.apply_theme()
-        users = self.users()
-        start_id = self.settings.get("last_user_id")
-        start = next((u for u in users if u["user_id"] == start_id), users[0] if users else None)
-        if start:
-            self.set_current_user(start)
+        if on_sign_out is not None:
+            self.enable_sign_in_mode(on_sign_out)
+        if user is not None:
+            self.set_current_user(user)
+        else:
+            users = self.users()
+            start_id = self.settings.get("last_user_id")
+            start = next((u for u in users if u["user_id"] == start_id), users[0] if users else None)
+            if start:
+                self.set_current_user(start)
         self.show_page(self.settings.get("last_page", "dashboard"))
         self._bind_keys()
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -1118,40 +1255,7 @@ class ResourceOptimizerApp:
 
     # -- fonts & theme ------------------------------------------------------
     def _init_fonts(self) -> None:
-        if sys.platform == "darwin":
-            ui = pick_font(self.root, ["SF Pro Text", "Helvetica Neue", "Helvetica"], "TkDefaultFont")
-            mono = pick_font(self.root, ["SF Mono", "Menlo", "Monaco"], "TkFixedFont")
-            base = 13
-        elif sys.platform.startswith("win"):
-            ui = pick_font(self.root, ["Segoe UI Variable Text", "Segoe UI"], "TkDefaultFont")
-            mono = pick_font(self.root, ["Cascadia Mono", "Consolas"], "TkFixedFont")
-            base = 10
-        else:
-            ui = pick_font(self.root, ["Inter", "Cantarell", "Ubuntu", "Noto Sans", "DejaVu Sans"], "TkDefaultFont")
-            mono = pick_font(self.root, ["JetBrains Mono", "Ubuntu Mono", "DejaVu Sans Mono"], "TkFixedFont")
-            base = 10
-        self.fonts = {
-            "small": (ui, base - 1),
-            "small_bold": (ui, base - 1, "bold"),
-            "body": (ui, base),
-            "body_bold": (ui, base, "bold"),
-            "body_lg": (ui, base + 2),
-            "h3": (ui, base + 3, "bold"),
-            "h2": (ui, base + 5, "bold"),
-            "h1": (ui, base + 10, "bold"),
-            "stat": (ui, base + 16, "bold"),
-            "brand": (ui, base + 3, "bold"),
-            "nav": (ui, base + 1),
-            "icon": (ui, base + 4),
-            "mono": (mono, base),
-        }
-        default = tkfont.nametofont("TkDefaultFont")
-        default.configure(family=ui, size=base)
-        for name in ("TkTextFont", "TkMenuFont", "TkHeadingFont"):
-            try:
-                tkfont.nametofont(name).configure(family=ui, size=base)
-            except tk.TclError:
-                pass
+        self.fonts = build_fonts(self.root)
 
     def on_theme_change(self, callback: Callable[[], None]) -> None:
         self._theme_hooks.append(callback)
@@ -1173,67 +1277,7 @@ class ResourceOptimizerApp:
 
     def apply_theme(self) -> None:
         p, f, s = self.palette, self.fonts, self.style
-        self.root.configure(bg=p["bg"])
-        s.configure(".", background=p["bg"], foreground=p["text"], fieldbackground=p["surface"],
-                    bordercolor=p["border"], lightcolor=p["border"], darkcolor=p["border"],
-                    troughcolor=p["surface_alt"], selectbackground=p["primary"], selectforeground=p["on_primary"],
-                    insertcolor=p["text"], focuscolor=p["primary"], font=f["body"], arrowcolor=p["muted"])
-        s.configure("TFrame", background=p["bg"])
-        s.configure("Page.TFrame", background=p["bg"])
-        s.configure("Card.TFrame", background=p["surface"], bordercolor=p["border"], relief="solid", borderwidth=1)
-        s.configure("CardBody.TFrame", background=p["surface"], borderwidth=0, relief="flat")
-        s.configure("Header.TFrame", background=p["surface"])
-        s.configure("Status.TFrame", background=p["surface"])
-        s.configure("TLabel", background=p["bg"], foreground=p["text"])
-        s.configure("H1.TLabel", background=p["bg"], foreground=p["text"], font=f["h1"])
-        s.configure("PageMuted.TLabel", background=p["bg"], foreground=p["muted"], font=f["body"])
-        s.configure("Card.TLabel", background=p["surface"], foreground=p["text"], font=f["body"])
-        s.configure("CardTitle.TLabel", background=p["surface"], foreground=p["text"], font=f["h3"])
-        s.configure("CardTitleSmall.TLabel", background=p["surface"], foreground=p["primary"], font=f["body_bold"])
-        s.configure("CardDanger.TLabel", background=p["surface"], foreground=p["danger"], font=f["body_bold"])
-        s.configure("CardMuted.TLabel", background=p["surface"], foreground=p["muted"], font=f["small"])
-        s.configure("CardCaption.TLabel", background=p["surface"], foreground=p["muted"], font=f["small_bold"])
-        s.configure("Stat.TLabel", background=p["surface"], foreground=p["text"], font=f["stat"])
-        s.configure("Field.TLabel", background=p["surface"], foreground=p["muted"], font=f["small_bold"])
-        s.configure("Header.TLabel", background=p["surface"], foreground=p["text"], font=f["body"])
-        s.configure("HeaderMuted.TLabel", background=p["surface"], foreground=p["muted"], font=f["small"])
-        s.configure("Status.TLabel", background=p["surface"], foreground=p["muted"], font=f["small"])
-        s.configure("StatusOk.TLabel", background=p["surface"], foreground=p["success"], font=f["small"])
-
-        def button(name: str, bg: str, fg: str, hover: str, border: str, pad: Any = (16, 8), font: Any = None) -> None:
-            s.configure(name, background=bg, foreground=fg, bordercolor=border, lightcolor=bg, darkcolor=bg,
-                        focuscolor=bg, padding=pad, relief="flat", font=font or f["body_bold"])
-            s.map(name, background=[("pressed", hover), ("active", hover)],
-                  lightcolor=[("active", hover)], darkcolor=[("active", hover)],
-                  foreground=[("disabled", p["muted"])])
-
-        button("TButton", p["surface"], p["text"], p["surface_alt"], p["border"])
-        button("Accent.TButton", p["primary"], p["on_primary"], p["primary_hover"], p["primary"])
-        button("Danger.TButton", p["danger"], p["on_primary"], p["danger_hover"], p["danger"])
-        button("Ghost.TButton", p["surface"], p["text"], p["surface_alt"], p["border"], pad=(12, 6), font=f["body"])
-        button("Chip.TButton", p["surface_alt"], p["muted"], p["primary_soft"], p["border"], pad=(10, 4), font=f["small"])
-        button("Seg.TButton", p["surface"], p["muted"], p["surface_alt"], p["border"], pad=(10, 5), font=f["small_bold"])
-        button("SegActive.TButton", p["primary_soft"], p["primary"] if p["name"] == "light" else p["text"],
-               p["primary_soft"], p["primary"], pad=(10, 5), font=f["small_bold"])
-        button("Header.TButton", p["surface"], p["text"], p["surface_alt"], p["border"], pad=(12, 6), font=f["body"])
-
-        s.configure("TEntry", fieldbackground=p["surface"], foreground=p["text"], bordercolor=p["border"],
-                    lightcolor=p["border"], darkcolor=p["border"], padding=(8, 4), insertcolor=p["text"])
-        s.map("TEntry", bordercolor=[("focus", p["primary"])], lightcolor=[("focus", p["primary"])])
-        s.configure("Search.TEntry", padding=(12, 6))
-        s.map("Search.TEntry", bordercolor=[("focus", p["primary"])], lightcolor=[("focus", p["primary"])])
-        for name in ("TCombobox", "TSpinbox"):
-            s.configure(name, fieldbackground=p["surface"], foreground=p["text"], background=p["surface"],
-                        bordercolor=p["border"], lightcolor=p["border"], darkcolor=p["border"],
-                        arrowcolor=p["muted"], padding=(8, 4), selectbackground=p["surface"], selectforeground=p["text"])
-            s.map(name, fieldbackground=[("readonly", p["surface"])], foreground=[("readonly", p["text"])],
-                  bordercolor=[("focus", p["primary"])], background=[("active", p["surface_alt"])],
-                  selectbackground=[("readonly", p["surface"])], selectforeground=[("readonly", p["text"])])
-        self.root.option_add("*TCombobox*Listbox.background", p["surface"])
-        self.root.option_add("*TCombobox*Listbox.foreground", p["text"])
-        self.root.option_add("*TCombobox*Listbox.selectBackground", p["primary"])
-        self.root.option_add("*TCombobox*Listbox.selectForeground", p["on_primary"])
-        self.root.option_add("*TCombobox*Listbox.font", f["body"])
+        configure_styles(self.root, s, p, f)
         for combo in self._combos:
             try:
                 popdown = combo.tk.eval(f"ttk::combobox::PopdownWindow {combo}")
@@ -1242,14 +1286,6 @@ class ResourceOptimizerApp:
             except tk.TclError:
                 pass
 
-        s.configure("Treeview", background=p["surface"], fieldbackground=p["surface"], foreground=p["text"],
-                    rowheight=int(f["body"][1] * 3.2), borderwidth=0, relief="flat", font=f["body"])
-        s.map("Treeview", background=[("selected", p["selection"])], foreground=[("selected", p["selection_text"])])
-        s.configure("Treeview.Heading", background=p["surface_alt"], foreground=p["muted"], font=f["small_bold"],
-                    relief="flat", borderwidth=0, padding=(8, 8), bordercolor=p["border"],
-                    lightcolor=p["surface_alt"], darkcolor=p["surface_alt"])
-        s.map("Treeview.Heading", background=[("active", p["border"])])
-        s.layout("Treeview", [("Treeview.treearea", {"sticky": "nswe"})])
         for tree in self._trees:
             tree.tag_configure("odd", background=p["row_alt"])
             tree.tag_configure("even", background=p["surface"])
@@ -1260,15 +1296,6 @@ class ResourceOptimizerApp:
             tree.tag_configure("high", foreground=p["danger"])
             tree.tag_configure("moderate", foreground=p["warning"])
             tree.tag_configure("optimal", foreground=p["success"])
-
-        s.configure("Vertical.TScrollbar", background=p["surface_alt"], troughcolor=p["surface"],
-                    bordercolor=p["surface"], lightcolor=p["surface_alt"], darkcolor=p["surface_alt"],
-                    arrowcolor=p["muted"], gripcount=0)
-        s.map("Vertical.TScrollbar", background=[("active", p["border"])])
-        s.configure("Horizontal.TScrollbar", background=p["surface_alt"], troughcolor=p["surface"],
-                    bordercolor=p["surface"], lightcolor=p["surface_alt"], darkcolor=p["surface_alt"],
-                    arrowcolor=p["muted"], gripcount=0)
-        s.map("Horizontal.TScrollbar", background=[("active", p["border"])])
 
         # Plain tk widgets in the shell
         self.sidebar.configure(bg=p["sidebar"])
@@ -1488,6 +1515,29 @@ class ResourceOptimizerApp:
         self.user_combo.pack_forget()
         self.user_name_label.pack(anchor=tk.W, before=self.user_combo.master.winfo_children()[-1])
         self.sign_out_btn.pack(side=tk.RIGHT, padx=(12, 0))
+        if self.accounts is not None:
+            self.password_btn = ttk.Button(self.sign_out_btn.master, text="Change password", style="Header.TButton",
+                                           command=self._change_password)
+            self.password_btn.pack(side=tk.RIGHT, padx=(12, 0))
+
+    def _change_password(self) -> None:
+        from .admin_gui import ChangePasswordDialog
+
+        if self.current_user and self.accounts is not None:
+            dialog = ChangePasswordDialog(self.root, self.accounts, self.current_user)
+            dialog.wait_window()
+            if dialog.result is not None:
+                self.toast("Password changed", "success")
+
+    def acting_user(self) -> Optional[Dict[str, Any]]:
+        """The current user, re-read from the database when signed in, so a role
+        change or a disabled account takes effect immediately."""
+        if self.current_user and self.accounts is not None:
+            fresh = self.accounts.get_user(self.current_user["user_id"])
+            if fresh is None or not fresh["is_active"]:
+                return None
+            return fresh
+        return self.current_user
 
     def _sign_out(self) -> None:
         if self.on_sign_out:
@@ -1499,7 +1549,8 @@ class ResourceOptimizerApp:
         return self.db.execute_readonly_sql(sql, params)
 
     def facilities(self) -> List[Dict[str, Any]]:
-        return self.query("SELECT * FROM facilities ORDER BY room_code")
+        """Rooms open for booking (administrators can close rooms)."""
+        return self.query("SELECT * FROM facilities WHERE is_active = 1 ORDER BY room_code")
 
     @staticmethod
     def facility_label(f: Dict[str, Any]) -> str:
@@ -1517,7 +1568,7 @@ class ResourceOptimizerApp:
         return list(TIME_SLOTS)
 
     def cancel_booking(self, booking_id: int) -> bool:
-        user = self.current_user
+        user = self.acting_user()
         if not user:
             return False
         if not messagebox.askyesno("Cancel booking", f"Cancel booking #{booking_id}?", parent=self.root):
@@ -1552,6 +1603,13 @@ class ResourceOptimizerApp:
         except tk.TclError:
             pass
         save_settings(self.settings)
+        # Drop pending timers (clock, toasts) so nothing fires after the window is gone,
+        # e.g. when signing out returns to the sign-in screen.
+        try:
+            for after_id in self.root.tk.splitlist(self.root.tk.call("after", "info")):
+                self.root.after_cancel(after_id)
+        except tk.TclError:
+            pass
         self.root.destroy()
 
 
@@ -1565,9 +1623,32 @@ def _enable_hidpi() -> None:
 
 
 def launch_desktop_gui(db_path: Optional[str] = None) -> None:
-    """Open the desktop application window (blocks until it is closed)."""
+    """Open the desktop application (blocks until it is closed).
+
+    Shows first-run setup or the sign-in screen first, and comes back to the
+    sign-in screen when the user signs out.
+    """
+    from .accounts import AccountService
+    from .admin_gui import run_sign_in
+
     _enable_hidpi()
-    db = ResourceDatabase(db_path or default_db_path())
-    root = tk.Tk()
-    ResourceOptimizerApp(root, db)
-    root.mainloop()
+    # A real install starts empty: the first-run screen offers the sample data.
+    db = ResourceDatabase(db_path or default_db_path(), seed_demo=False)
+    accounts = AccountService(db)
+    settings = load_settings()
+    while True:
+        root = tk.Tk()
+        user = run_sign_in(root, db, accounts, PALETTES.get(settings.get("theme", "light"), LIGHT))
+        if user is None:
+            root.destroy()
+            return
+        state = {"signed_out": False}
+
+        def sign_out(r: tk.Tk = root, st: Dict[str, bool] = state) -> None:
+            st["signed_out"] = True
+            app.close()
+
+        app = ResourceOptimizerApp(root, db, settings=settings, accounts=accounts, user=user, on_sign_out=sign_out)
+        root.mainloop()
+        if not state["signed_out"]:
+            return

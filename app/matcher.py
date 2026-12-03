@@ -3,7 +3,7 @@
 import datetime
 from typing import Any, Dict, List, Optional
 
-from .database import TIME_SLOTS, ResourceDatabase
+from .database import ResourceDatabase
 
 class HardwareAndMLEngine:
     """Multi-criteria hardware recommendation algorithm & ML peak utilization forecaster."""
@@ -19,7 +19,7 @@ class HardwareAndMLEngine:
         required_software: str = "",
     ) -> List[Dict[str, Any]]:
         """Scores and ranks facilities based on hardware specifications and software stack."""
-        facilities = self.db.execute_readonly_sql("SELECT * FROM facilities")
+        facilities = self.db.execute_readonly_sql("SELECT * FROM facilities WHERE is_active = 1")
         ranked: List[Dict[str, Any]] = []
 
         sw_tokens = [t.strip().lower() for t in required_software.split(",") if t.strip()]
@@ -63,7 +63,7 @@ class HardwareAndMLEngine:
             except ValueError:
                 day_of_week = 2
 
-        total_facilities = len(self.db.execute_readonly_sql("SELECT facility_id FROM facilities"))
+        total_facilities = len(self.db.execute_readonly_sql("SELECT facility_id FROM facilities WHERE is_active = 1"))
         baseline_slot_weights = {
             "08:00 - 10:00": 0.42,
             "10:00 - 12:00": 0.78,
@@ -75,7 +75,7 @@ class HardwareAndMLEngine:
         day_multiplier = 1.08 if day_of_week in (0, 1, 2, 6) else 0.85
 
         forecasts: List[Dict[str, Any]] = []
-        for slot in TIME_SLOTS:
+        for slot in self.db.get_time_slots():
             active_rows = self.db.execute_readonly_sql(
                 "SELECT COUNT(*) AS cnt FROM bookings WHERE booking_date = ? AND time_slot = ? AND status = 'Confirmed'",
                 (target_date, slot),
@@ -84,7 +84,7 @@ class HardwareAndMLEngine:
             live_ratio = active_count / max(1, total_facilities)
 
             # Combine historical ML prior (65%) + real-time reservation load (35%)
-            predicted_load = min(0.98, (baseline_slot_weights[slot] * day_multiplier * 0.65) + (live_ratio * 0.35) + 0.08)
+            predicted_load = min(0.98, (baseline_slot_weights.get(slot, 0.5) * day_multiplier * 0.65) + (live_ratio * 0.35) + 0.08)
             pct = round(predicted_load * 100.0, 1)
 
             if pct >= 75.0:

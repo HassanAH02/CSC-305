@@ -8,7 +8,7 @@ import datetime
 import re
 from typing import Any, Dict, List, Tuple
 
-from .database import TIME_SLOTS, ResourceDatabase
+from .database import ResourceDatabase
 
 class NL2SQLEngine:
     """Conversational Natural Language to SQL (NL2SQL) translator with safety guardrails."""
@@ -119,7 +119,8 @@ class NL2SQLEngine:
 
         # Availability check for a specific time slot (e.g. "08:00", "10:00", "available")
         slot_filter = None
-        for slot in TIME_SLOTS:
+        open_slots = self.db.get_time_slots()
+        for slot in open_slots:
             start_hr = slot.split(" - ")[0]
             if start_hr in q_low or start_hr.replace(":00", "") + "am" in q_low.replace(" ", ""):
                 slot_filter = slot
@@ -127,7 +128,8 @@ class NL2SQLEngine:
 
         if "available" in q_low or "free" in q_low or slot_filter:
             today = datetime.date.today().isoformat()
-            target_slot = slot_filter or "10:00 - 12:00"
+            default_slot = "10:00 - 12:00" if "10:00 - 12:00" in open_slots else (open_slots or ["10:00 - 12:00"])[0]
+            target_slot = slot_filter or default_slot
             conditions.append(
                 """f.facility_id NOT IN (
                     SELECT b.facility_id FROM bookings b
@@ -137,7 +139,8 @@ class NL2SQLEngine:
             params.extend([today, target_slot])
             notes.append(f"Available on {today} ({target_slot})")
 
-        where_sql = ("WHERE " + " AND ".join(conditions)) if conditions else ""
+        # Rooms closed by an administrator never show up in search results.
+        where_sql = "WHERE " + " AND ".join(["f.is_active = 1"] + conditions)
         sql = f"""SELECT f.room_code, f.facility_name, f.facility_type, f.building,
                          f.capacity, f.gpu_model, f.gpu_vram_gb, f.display_panel, f.ram_gb, f.installed_software
                   FROM facilities f

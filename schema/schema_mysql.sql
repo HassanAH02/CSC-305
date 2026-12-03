@@ -3,7 +3,13 @@ CREATE TABLE IF NOT EXISTS users (
     user_id INT AUTO_INCREMENT PRIMARY KEY,
     username VARCHAR(64) NOT NULL UNIQUE,
     full_name VARCHAR(120) NOT NULL,
-    role ENUM('Student', 'Faculty', 'Administrator') NOT NULL
+    role ENUM('Student', 'Faculty', 'Administrator') NOT NULL,
+    password_hash VARCHAR(255) NULL,  -- pbkdf2_sha256$iterations$salt$hash
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    must_change_password TINYINT(1) NOT NULL DEFAULT 0,
+    failed_attempts INT NOT NULL DEFAULT 0,
+    locked_until DATETIME NULL,
+    last_login DATETIME NULL
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS facilities (
@@ -17,7 +23,17 @@ CREATE TABLE IF NOT EXISTS facilities (
     gpu_vram_gb INT NOT NULL,
     display_panel ENUM('IPS', 'OLED', 'TN', 'VA') NOT NULL,
     ram_gb INT NOT NULL,
-    installed_software VARCHAR(255) NOT NULL
+    installed_software VARCHAR(255) NOT NULL,
+    is_active TINYINT(1) NOT NULL DEFAULT 1
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS time_slots (
+    slot_id INT AUTO_INCREMENT PRIMARY KEY,
+    label VARCHAR(32) NOT NULL UNIQUE,
+    start_time CHAR(5) NOT NULL,
+    end_time CHAR(5) NOT NULL,
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    CHECK (start_time < end_time)
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS bookings (

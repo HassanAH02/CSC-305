@@ -11,7 +11,7 @@ import re
 import sqlite3
 import threading
 from pathlib import Path
-from typing import Any, Dict, List, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 MYSQL_DDL_REFERENCE = """
 -- MySQL 8.0 Production Schema (Smart University Resource Optimizer)
@@ -19,7 +19,13 @@ CREATE TABLE IF NOT EXISTS users (
     user_id INT AUTO_INCREMENT PRIMARY KEY,
     username VARCHAR(64) NOT NULL UNIQUE,
     full_name VARCHAR(120) NOT NULL,
-    role ENUM('Student', 'Faculty', 'Administrator') NOT NULL
+    role ENUM('Student', 'Faculty', 'Administrator') NOT NULL,
+    password_hash VARCHAR(255) NULL,  -- pbkdf2_sha256$iterations$salt$hash
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    must_change_password TINYINT(1) NOT NULL DEFAULT 0,
+    failed_attempts INT NOT NULL DEFAULT 0,
+    locked_until DATETIME NULL,
+    last_login DATETIME NULL
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS facilities (
@@ -33,7 +39,17 @@ CREATE TABLE IF NOT EXISTS facilities (
     gpu_vram_gb INT NOT NULL,
     display_panel ENUM('IPS', 'OLED', 'TN', 'VA') NOT NULL,
     ram_gb INT NOT NULL,
-    installed_software VARCHAR(255) NOT NULL
+    installed_software VARCHAR(255) NOT NULL,
+    is_active TINYINT(1) NOT NULL DEFAULT 1
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS time_slots (
+    slot_id INT AUTO_INCREMENT PRIMARY KEY,
+    label VARCHAR(32) NOT NULL UNIQUE,
+    start_time CHAR(5) NOT NULL,
+    end_time CHAR(5) NOT NULL,
+    is_active TINYINT(1) NOT NULL DEFAULT 1,
+    CHECK (start_time < end_time)
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS bookings (
@@ -65,6 +81,7 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 ) ENGINE=InnoDB;
 """
 
+
 def default_db_path() -> str:
     """Per-user database location, overridable with the SURO_DB_PATH env var.
 
@@ -79,6 +96,11 @@ def default_db_path() -> str:
     return str(data_dir / "optimizer.db")
 
 
+# Shared password of the optional demo accounts (each must change it at first sign-in).
+DEMO_PASSWORD = "Demo2026!"
+
+# Default booking slots. The live list is stored in the ``time_slots`` table
+# and edited by administrators; use ``ResourceDatabase.get_time_slots()``.
 TIME_SLOTS = [
     "08:00 - 10:00",
     "10:00 - 12:00",
@@ -88,16 +110,38 @@ TIME_SLOTS = [
 ]
 
 
+_DEMO_HASH: Optional[str] = None
+
+
+def _demo_password_hash() -> str:
+    """Hash DEMO_PASSWORD once per process (hashing is deliberately slow)."""
+    global _DEMO_HASH
+    if _DEMO_HASH is None:
+        from .security import hash_password
+
+        _DEMO_HASH = hash_password(DEMO_PASSWORD)
+    return _DEMO_HASH
+
+
 class ResourceDatabase:
     """Thread-safe ACID relational database engine with concurrency locks and SQL triggers."""
 
-    def __init__(self, db_path: str = ":memory:"):
+    def __init__(self, db_path: str = ":memory:", seed_demo: bool = True):
+        """Open (or create) the database.
+
+        ``seed_demo`` loads the sample rooms, demo accounts and bookings into an
+        empty database. The desktop app passes ``False`` and lets the first-run
+        setup screen decide; tests and the self-test keep the default.
+        """
         self.db_path = db_path
         self._lock = threading.RLock()
         self.conn = sqlite3.connect(self.db_path, check_same_thread=False, isolation_level=None)
         self.conn.row_factory = sqlite3.Row
         self._initialize_schema_and_triggers()
-        self._seed_initial_data()
+        self._migrate_schema()
+        self._seed_default_time_slots()
+        if seed_demo:
+            self._seed_initial_data()
 
     def _initialize_schema_and_triggers(self) -> None:
         with self._lock:
@@ -110,7 +154,13 @@ class ResourceDatabase:
                     user_id INTEGER PRIMARY KEY AUTOINCREMENT,
                     username TEXT NOT NULL UNIQUE,
                     full_name TEXT NOT NULL,
-                    role TEXT NOT NULL CHECK(role IN ('Student', 'Faculty', 'Administrator'))
+                    role TEXT NOT NULL CHECK(role IN ('Student', 'Faculty', 'Administrator')),
+                    password_hash TEXT,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    must_change_password INTEGER NOT NULL DEFAULT 0,
+                    failed_attempts INTEGER NOT NULL DEFAULT 0,
+                    locked_until TEXT,
+                    last_login TEXT
                 );
 
                 CREATE TABLE IF NOT EXISTS facilities (
@@ -124,7 +174,17 @@ class ResourceDatabase:
                     gpu_vram_gb INTEGER NOT NULL,
                     display_panel TEXT NOT NULL,
                     ram_gb INTEGER NOT NULL,
-                    installed_software TEXT NOT NULL
+                    installed_software TEXT NOT NULL,
+                    is_active INTEGER NOT NULL DEFAULT 1
+                );
+
+                CREATE TABLE IF NOT EXISTS time_slots (
+                    slot_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    label TEXT NOT NULL UNIQUE,
+                    start_time TEXT NOT NULL,
+                    end_time TEXT NOT NULL,
+                    is_active INTEGER NOT NULL DEFAULT 1,
+                    CHECK (start_time < end_time)
                 );
 
                 CREATE TABLE IF NOT EXISTS bookings (
@@ -187,12 +247,61 @@ class ResourceDatabase:
                 """
             )
 
-    def _seed_initial_data(self) -> None:
+    # Columns added after the original demo release, so older database files
+    # are upgraded in place when they are opened.
+    _MIGRATIONS = {
+        "users": [
+            ("password_hash", "TEXT"),
+            ("is_active", "INTEGER NOT NULL DEFAULT 1"),
+            ("must_change_password", "INTEGER NOT NULL DEFAULT 0"),
+            ("failed_attempts", "INTEGER NOT NULL DEFAULT 0"),
+            ("locked_until", "TEXT"),
+            ("last_login", "TEXT"),
+        ],
+        "facilities": [("is_active", "INTEGER NOT NULL DEFAULT 1")],
+    }
+
+    def _migrate_schema(self) -> None:
+        with self._lock:
+            for table, columns in self._MIGRATIONS.items():
+                existing = {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}
+                for name, decl in columns:
+                    if name not in existing:
+                        self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+
+    def _seed_default_time_slots(self) -> None:
+        with self._lock:
+            if self.conn.execute("SELECT COUNT(*) FROM time_slots").fetchone()[0] > 0:
+                return
+            for label in TIME_SLOTS:
+                start, end = [p.strip() for p in label.split("-")]
+                self.conn.execute(
+                    "INSERT INTO time_slots (label, start_time, end_time) VALUES (?, ?, ?)", (label, start, end)
+                )
+
+    def get_time_slots(self, include_inactive: bool = False) -> List[str]:
+        """Slot labels (e.g. '08:00 - 10:00') in time order; open slots only by default."""
+        with self._lock:
+            sql = "SELECT label FROM time_slots"
+            if not include_inactive:
+                sql += " WHERE is_active = 1"
+            return [r["label"] for r in self.conn.execute(sql + " ORDER BY start_time, end_time")]
+
+    def seed_demo_data(self) -> bool:
+        """Load the sample rooms, demo accounts and bookings if the database has none."""
+        with self._lock:
+            if self.conn.execute("SELECT COUNT(*) FROM facilities").fetchone()[0] > 0:
+                return False
+            self._seed_initial_data(force=True)
+            return True
+
+    def _seed_initial_data(self, force: bool = False) -> None:
         with self._lock:
             cur = self.conn.cursor()
             cur.execute("SELECT COUNT(*) FROM users")
-            if cur.fetchone()[0] > 0:
+            if cur.fetchone()[0] > 0 and not force:
                 return
+            demo_hash = _demo_password_hash()
 
             users = [
                 ("halhashim", "Hassan Adnan ALHashim (PM)", "Administrator"),
@@ -203,9 +312,13 @@ class ResourceDatabase:
                 ("salsafwan", "Salman Al Safwan (QA Lead)", "Student"),
                 ("dr_advisor", "Course Instructor / Advisor", "Faculty"),
             ]
+            # Demo accounts share DEMO_PASSWORD and must change it at first sign-in.
             cur.executemany(
-                "INSERT INTO users (username, full_name, role) VALUES (?, ?, ?)",
-                users,
+                "INSERT OR IGNORE INTO users (username, full_name, role, password_hash, must_change_password) "
+                "VALUES (?, ?, ?, ?, 1)",
+                # When samples are added to a real install (force=True) no demo
+                # account gets admin rights, since they all share a known password.
+                [(u, n, "Faculty" if force and r == "Administrator" else r, demo_hash) for u, n, r in users],
             )
 
             facilities = [
@@ -323,8 +436,14 @@ class ResourceDatabase:
                 (4, 5, today, "10:00 - 12:00", "CSC 305 Team 6 Database & UI Sprint"),
                 (6, 6, today, "12:00 - 14:00", "SPMP & Status Report Peer Review"),
             ]
-            for fac_id, usr_id, b_date, slot, purpose in seed_bookings:
-                self.create_booking(fac_id, usr_id, b_date, slot, purpose)
+            # Seed rows refer to demo users/rooms by position; map them to real ids.
+            uid = {r["username"]: r["user_id"] for r in cur.execute("SELECT user_id, username FROM users")}
+            fid = {r["room_code"]: r["facility_id"] for r in cur.execute("SELECT facility_id, room_code FROM facilities")}
+            for fac_idx, usr_idx, b_date, slot, purpose in seed_bookings:
+                user_id = uid.get(users[usr_idx - 1][0])
+                fac_id = fid.get(facilities[fac_idx - 1][0])
+                if user_id and fac_id:
+                    self.create_booking(fac_id, user_id, b_date, slot, purpose)
 
     def execute_readonly_sql(self, sql_query: str, params: Sequence[Any] = ()) -> List[Dict[str, Any]]:
         """Executes a verified read-only SELECT query and returns rows as dictionaries.
@@ -352,6 +471,10 @@ class ResourceDatabase:
             cur = self.conn.cursor()
             try:
                 cur.execute("BEGIN IMMEDIATE")
+                problem = self._booking_problem(cur, facility_id, user_id, time_slot)
+                if problem:
+                    cur.execute("ROLLBACK")
+                    return False, problem
                 cur.execute(
                     """
                     SELECT b.booking_id, u.full_name, f.room_code
@@ -388,6 +511,21 @@ class ResourceDatabase:
                 if self.conn.in_transaction:
                     cur.execute("ROLLBACK")
                 return False, f"Transaction error: {exc}"
+
+    @staticmethod
+    def _booking_problem(cur: sqlite3.Cursor, facility_id: int, user_id: int, time_slot: str) -> Optional[str]:
+        fac = cur.execute("SELECT room_code, is_active FROM facilities WHERE facility_id = ?", (facility_id,)).fetchone()
+        if not fac:
+            return f"Facility #{facility_id} does not exist."
+        if not fac["is_active"]:
+            return f"{fac['room_code']} is closed for booking."
+        usr = cur.execute("SELECT is_active FROM users WHERE user_id = ?", (user_id,)).fetchone()
+        if not usr or not usr["is_active"]:
+            return "This account is disabled and cannot make bookings."
+        slot = cur.execute("SELECT is_active FROM time_slots WHERE label = ?", (time_slot,)).fetchone()
+        if not slot or not slot["is_active"]:
+            return f"'{time_slot}' is not an open booking slot."
+        return None
 
     def cancel_booking(self, booking_id: int, requesting_user_id: int, requesting_role: str) -> Tuple[bool, str]:
         """Cancels an active reservation while enforcing Role-Based Access Control (RBAC)."""
