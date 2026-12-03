@@ -46,11 +46,22 @@ The app now opens on a sign-in screen. On first launch it asks you to create the
 
 ### Campus map
 
-The **Campus Map** page shows an overview of the CCSIT building (click a wing for details) and links to the interactive [IAU CCSIT wayfinding map](https://wayfinding-map.com/map), which has room search and turn-by-turn directions on all three floors. Pick a room and press **Find on map** (or double-click it): the map opens in your browser and the room code is copied so you can paste it into the map's search. Tkinter can't embed web pages, so the interactive map opens in the browser. Point the app at a different map with the `SURO_MAP_URL` environment variable or `map_url` in the settings file.
+The **Campus Map** page is an in-app wayfinding map of the CCSIT building, laid out like the [IAU CCSIT wayfinding map](https://wayfinding-map.com/map):
+
+* Detailed floor plans for floors 1, 2 and 3 with every wing (Laboratories 1 to 4, Administrative Affairs, College Administration, Computer Information Systems, Computer Science, Computer Engineering, Networks & Communications), the atrium, halls, restrooms, stairs, elevators, entrances, food court, cafe and prayer room. Restricted areas on floor 3 are shown as outlines.
+* Zoom (buttons or mouse wheel), drag to pan, re-centre, and a floor switcher.
+* Side panel with search (room codes, lab names, places, wings), the nearest restroom, prayer room, food and cafe from the main entrance, and step-by-step directions drawn on the map, with a step-free (elevator) option.
+* Bookable rooms are highlighted and placed by their room code (`LAB-B201` is wing B on floor 2). Select one to see its details and press **Book this room**.
+* **Open web map** still opens the full web map; point it elsewhere with `SURO_MAP_URL` or `map_url` in the settings file.
+
+The floor plans are a schematic drawn after the web map (`app/campus_plan.py`); use the web map for exact room-level positions.
+
+![Campus map, first floor](docs/screenshots/map_floor1.png)
+![Campus map, second floor](docs/screenshots/map_floor2.png)
+![Campus map, third floor](docs/screenshots/map_floor3.png)
 
 ![Dashboard](docs/screenshots/light_dashboard.png)
 ![Timetable, dark mode](docs/screenshots/dark_timetable.png)
-![Campus map](docs/screenshots/light_campus_map.png)
 
 | Path | Contents |
 |---|---|
@@ -58,7 +69,7 @@ The **Campus Map** page shows an overview of the CCSIT building (click a wing fo
 | `app/nl2sql.py` | Natural language to parameterized SQL, with guardrails |
 | `app/matcher.py` | Hardware matcher and peak-utilization forecaster |
 | `app/accounts.py`, `app/security.py` | Sign-in, password hashing, roles, and admin management of rooms, users and time slots |
-| `app/campus_map.py` | Campus Map page: building overview and room finder linked to the CCSIT wayfinding map |
+| `app/campus_map.py`, `app/campus_plan.py` | Campus Map page and the floor plans, search and routing behind it |
 | `app/admin_gui.py` | Sign-in / first-run screen and the admin pages |
 | `app/gui.py` | Desktop GUI: sidebar app with dashboard, visual timetable, bookings, AI search, matcher, forecast and audit log; dark/light theme |
 | `app/selftest.py`, `tests/` | Self-test suite and unit tests (run in CI on Windows, macOS and Linux) |
