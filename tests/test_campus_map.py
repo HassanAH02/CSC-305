@@ -90,10 +90,13 @@ class TestCampusMapPage(unittest.TestCase):
         self._old_settings = gui.SETTINGS_PATH
         gui.SETTINGS_PATH = os.path.join(tempfile.mkdtemp(), "settings.json")
         self.root = tk.Toplevel(_ROOT)
-        self.root.geometry("1400x880")
+        # Keep the window unmapped and never call update(): a mapped window plus
+        # update() can block forever on macOS CI runners (Tk 8.6 / Python 3.10).
+        self.root.withdraw()
         self.app = gui.ResourceOptimizerApp(self.root, ResourceDatabase(":memory:"), settings={})
+        self.root.withdraw()
         self.app.show_page("map")
-        self.root.update()
+        self.root.update_idletasks()
         self.page = self.app.pages["map"]
 
     def tearDown(self):
@@ -134,7 +137,7 @@ class TestCampusMapPage(unittest.TestCase):
 
     def test_map_05_zoom_and_nearest(self):
         canvas = self.page.canvas
-        canvas.fit()  # the window may still be settling its size on some platforms
+        canvas.fit()
         before = canvas.scale_
         canvas.zoom(2)
         self.assertGreater(canvas.scale_, before)
