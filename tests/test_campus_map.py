@@ -131,6 +131,7 @@ class TestCampusMapPage(unittest.TestCase):
 
     def test_map_05_zoom_and_nearest(self):
         canvas = self.page.canvas
+        canvas.fit()  # the window may still be settling its size on some platforms
         before = canvas.scale_
         canvas.zoom(2)
         self.assertGreater(canvas.scale_, before)
