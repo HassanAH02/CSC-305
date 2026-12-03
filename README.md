@@ -17,6 +17,29 @@ This lab teaching Python programming in the context of AI development — data h
 | [lab02](./lab02) | Python 2 & Your First Module | 2 |
 | [lab03](lab03.ipynb) | Environments, Project Structure & Reliable | 3 |
 
+## Smart University Resource Optimizer (CSC 305, Group 5MA2 Team 6)
+
+A desktop app for booking university labs and study rooms: plain-English search (NL2SQL), conflict-free booking with role-based cancel rights, GPU/display hardware matching, peak-load forecasting and an SQL-trigger audit log. Python 3.9+, standard library only (Tkinter + SQLite).
+
+```
+python -m app                  # open the desktop app (Windows, macOS, Linux)
+python -m app --self-test      # headless 5-suite check
+python -m app --db my.db       # use a specific database file
+python -m pytest               # full test suite (pip install -e ".[dev]" first)
+```
+
+After `pip install -e .` the app is also available as `smart-university-optimizer`. By default the database lives in `~/.smart_university_optimizer/optimizer.db` (override with `--db` or the `SURO_DB_PATH` environment variable). On Linux, `python3-tk` must be installed.
+
+| Path | Contents |
+|---|---|
+| `app/database.py` | SQLite schema, triggers, ACID booking and cancel (MySQL reference DDL too) |
+| `app/nl2sql.py` | Natural language to parameterized SQL, with guardrails |
+| `app/matcher.py` | Hardware matcher and peak-utilization forecaster |
+| `app/gui.py` | Tkinter desktop GUI |
+| `app/selftest.py`, `tests/` | Self-test suite and unit tests (run in CI on Windows, macOS and Linux) |
+| `schema/schema_mysql.sql` | MySQL 8 production DDL |
+| `docs/diagrams/` | PlantUML ER, use-case, class and sequence diagrams |
+
 ## How to use this repo
 
 **Students** — your instructor will share the link to the relevant lab folder each week. Clone or download that folder, follow the `README.md` inside it, and submit via your own repository as instructed.

@@ -1,0 +1,29 @@
+@startuml Use_Case
+' WBS 2.1 - Use-case model with RBAC (Owner: Hilan Alajmi)
+left to right direction
+actor Student
+actor Faculty
+actor Administrator
+Faculty -|> Student
+Administrator -|> Faculty
+rectangle "Smart University Resource Optimizer" {
+  usecase "UC-01 Search facilities (NL2SQL)" as UC1
+  usecase "UC-02 Book facility slot" as UC2
+  usecase "UC-03 Cancel own booking" as UC3
+  usecase "UC-04 Match hardware (GPU VRAM / IPS)" as UC4
+  usecase "UC-05 View peak-load forecast" as UC5
+  usecase "UC-06 View visual timetable" as UC6
+  usecase "UC-07 Cancel any booking" as UC7
+  usecase "UC-08 View audit logs" as UC8
+}
+Student --> UC1
+Student --> UC2
+Student --> UC3
+Student --> UC4
+Student --> UC5
+Student --> UC6
+Administrator --> UC7
+Administrator --> UC8
+UC1 .> UC2 : <<extend>>
+UC2 .> UC6 : <<include>>
+@enduml

@@ -1,0 +1,20 @@
+@startuml Sequence_Booking
+' Conflict-free booking flow (WBS 3.1 / 4.1)
+actor User
+participant "Desktop GUI" as GUI
+participant ResourceDatabase as DB
+User -> GUI : choose room, date, slot, purpose
+GUI -> DB : create_booking()
+DB -> DB : BEGIN IMMEDIATE (write lock)
+DB -> DB : SELECT conflicting Confirmed booking
+alt conflict found
+  DB -> DB : ROLLBACK
+  DB --> GUI : (False, "CONFLICT DETECTED ...")
+else slot free
+  DB -> DB : INSERT booking
+  DB -> DB : trigger trg_booking_insert_audit
+  DB -> DB : COMMIT
+  DB --> GUI : (True, "Booking #n confirmed")
+end
+GUI --> User : show result + refresh timetable
+@enduml

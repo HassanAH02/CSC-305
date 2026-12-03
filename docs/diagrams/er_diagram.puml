@@ -1,0 +1,52 @@
+@startuml ER_Diagram
+' WBS 3.1 - 3NF ER diagram (Owner: Anas Almaghshi)
+hide circle
+skinparam linetype ortho
+entity "users" as users {
+  * user_id : INT <<PK>>
+  --
+  * username : VARCHAR(64) <<UQ>>
+  * full_name : VARCHAR(120)
+  * role : ENUM(Student, Faculty, Administrator)
+}
+entity "facilities" as facilities {
+  * facility_id : INT <<PK>>
+  --
+  * room_code : VARCHAR(32) <<UQ>>
+  * facility_name : VARCHAR(120)
+  * facility_type : ENUM
+  * building : VARCHAR(64)
+  * capacity : INT
+  * gpu_model : VARCHAR(64)
+  * gpu_vram_gb : INT
+  * display_panel : ENUM(IPS, OLED, TN, VA)
+  * ram_gb : INT
+  * installed_software : VARCHAR(255)
+}
+entity "bookings" as bookings {
+  * booking_id : INT <<PK>>
+  --
+  * facility_id : INT <<FK>>
+  * user_id : INT <<FK>>
+  * booking_date : DATE
+  * time_slot : VARCHAR(32)
+  * purpose : VARCHAR(255)
+  * status : ENUM(Confirmed, Cancelled)
+  created_at : TIMESTAMP
+  ..
+  UNIQUE(facility_id, booking_date, time_slot) WHERE status='Confirmed'
+}
+entity "audit_logs" as audit_logs {
+  * log_id : INT <<PK>>
+  --
+  * event_type : VARCHAR(32)
+  * booking_id : INT
+  * facility_id : INT
+  * user_id : INT
+  * details : VARCHAR(255)
+  logged_at : TIMESTAMP
+}
+users ||--o{ bookings : makes
+facilities ||--o{ bookings : is reserved in
+bookings ||--o{ audit_logs : "logged by trigger"
+@enduml

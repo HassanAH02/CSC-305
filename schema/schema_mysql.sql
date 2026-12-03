@@ -1,0 +1,49 @@
+-- MySQL 8.0 Production Schema (Smart University Resource Optimizer)
+CREATE TABLE IF NOT EXISTS users (
+    user_id INT AUTO_INCREMENT PRIMARY KEY,
+    username VARCHAR(64) NOT NULL UNIQUE,
+    full_name VARCHAR(120) NOT NULL,
+    role ENUM('Student', 'Faculty', 'Administrator') NOT NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS facilities (
+    facility_id INT AUTO_INCREMENT PRIMARY KEY,
+    room_code VARCHAR(32) NOT NULL UNIQUE,
+    facility_name VARCHAR(120) NOT NULL,
+    facility_type ENUM('Computer Lab', 'Study Room', 'AI Research Lab', 'Hardware Workshop') NOT NULL,
+    building VARCHAR(64) NOT NULL,
+    capacity INT NOT NULL,
+    gpu_model VARCHAR(64) NOT NULL,
+    gpu_vram_gb INT NOT NULL,
+    display_panel ENUM('IPS', 'OLED', 'TN', 'VA') NOT NULL,
+    ram_gb INT NOT NULL,
+    installed_software VARCHAR(255) NOT NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS bookings (
+    booking_id INT AUTO_INCREMENT PRIMARY KEY,
+    facility_id INT NOT NULL,
+    user_id INT NOT NULL,
+    booking_date DATE NOT NULL,
+    time_slot VARCHAR(32) NOT NULL,
+    purpose VARCHAR(255) NOT NULL,
+    status ENUM('Confirmed', 'Cancelled') NOT NULL DEFAULT 'Confirmed',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    -- 1 while the booking is Confirmed, NULL once Cancelled. MySQL treats NULLs
+    -- as distinct in a UNIQUE index, so only *active* bookings can clash and the
+    -- same room/date/slot can be booked and cancelled any number of times.
+    active_flag TINYINT GENERATED ALWAYS AS (IF(status = 'Confirmed', 1, NULL)) STORED,
+    CONSTRAINT uq_active_facility_slot UNIQUE (facility_id, booking_date, time_slot, active_flag),
+    FOREIGN KEY (facility_id) REFERENCES facilities(facility_id),
+    FOREIGN KEY (user_id) REFERENCES users(user_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+    log_id INT AUTO_INCREMENT PRIMARY KEY,
+    event_type VARCHAR(32) NOT NULL,
+    booking_id INT NOT NULL,
+    facility_id INT NOT NULL,
+    user_id INT NOT NULL,
+    details VARCHAR(255) NOT NULL,
+    logged_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;

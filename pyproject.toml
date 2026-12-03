@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "smart-university-resource-optimizer"
+version = "1.0.0"
+description = "AI-assisted lab and study-room booking with NL2SQL search, hardware matching and peak-load forecasting (CSC 305, Group 5MA2 Team 6)."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "Proprietary - course project" }
+authors = [
+    { name = "Hassan Adnan ALHashim" },
+    { name = "Anas Almaghshi" },
+    { name = "Mishary Al-Khalb" },
+    { name = "Hilan Alajmi" },
+    { name = "Turki Al Sugair" },
+    { name = "Salman Al Safwan" },
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: MacOS",
+    "Operating System :: POSIX :: Linux",
+    "Environment :: X11 Applications",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+smart-university-optimizer = "app.__main__:main"
+
+[tool.setuptools]
+packages = ["app"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"

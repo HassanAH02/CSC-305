@@ -1,0 +1,37 @@
+@startuml Class_Diagram
+' WBS 3.2 - MVC class design (Owner: Turki Al Sugair / Hassan Adnan ALHashim)
+package "Model" {
+  class ResourceDatabase {
+    -conn : sqlite3.Connection
+    -_lock : RLock
+    +execute_readonly_sql(sql) : List[Dict]
+    +create_booking(fid, uid, date, slot, purpose) : (bool, str)
+    +cancel_booking(bid, uid, role) : (bool, str)
+  }
+}
+package "Controller / Services" {
+  class NL2SQLEngine {
+    +translate(text) : (sql, explanation)
+    +query(text) : (sql, explanation, rows)
+  }
+  class HardwareAndMLEngine {
+    +match_hardware(vram, panel, capacity, software) : List[Dict]
+    +forecast_peak_utilization(date, dow) : List[Dict]
+  }
+}
+package "View (Tkinter)" {
+  class DesktopGUI {
+    +launch_desktop_gui()
+    -RBAC role switcher
+    -Tab1 NL2SQL Search
+    -Tab2 Conflict-Free Timetable
+    -Tab3 Hardware Matcher / ML Forecast
+    -Tab4 Admin Audit Logs
+  }
+}
+NL2SQLEngine --> ResourceDatabase : read-only SELECT
+HardwareAndMLEngine --> ResourceDatabase : read-only SELECT
+DesktopGUI --> NL2SQLEngine
+DesktopGUI --> HardwareAndMLEngine
+DesktopGUI --> ResourceDatabase : create / cancel booking
+@enduml
