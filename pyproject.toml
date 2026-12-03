@@ -7,7 +7,7 @@ name = "smart-university-resource-optimizer"
 version = "1.0.0"
 description = "AI-assisted lab and study-room booking with NL2SQL search, hardware matching and peak-load forecasting (CSC 305, Group 5MA2 Team 6)."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = { text = "Proprietary - course project" }
 authors = [
     { name = "Hassan Adnan ALHashim" },

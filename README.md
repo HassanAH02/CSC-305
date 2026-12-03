@@ -19,7 +19,7 @@ This lab teaching Python programming in the context of AI development — data h
 
 ## Smart University Resource Optimizer (CSC 305, Group 5MA2 Team 6)
 
-A desktop app for booking university labs and study rooms: plain-English search (NL2SQL), conflict-free booking with role-based cancel rights, GPU/display hardware matching, peak-load forecasting and an SQL-trigger audit log. Python 3.9+, standard library only (Tkinter + SQLite).
+A desktop app for booking university labs and study rooms: plain-English search (NL2SQL), conflict-free booking with role-based cancel rights, GPU/display hardware matching, peak-load forecasting and an SQL-trigger audit log. Python 3.10+, standard library only (Tkinter + SQLite).
 
 ```
 python -m app                  # open the desktop app (Windows, macOS, Linux)
