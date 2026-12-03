@@ -13,6 +13,8 @@ Highlights
   it, click a booked cell to see details or cancel it.
 * Bookings list with search, filters and CSV export.
 * AI (NL2SQL) search, hardware matcher, utilisation forecast and audit log.
+* Campus map: building overview and a room finder that opens the interactive
+  CCSIT wayfinding map (see ``app/campus_map.py``).
 
 Integration points for other modules (e.g. login / admin screens):
     app.add_page(key, title, icon, builder, admin_only=False)
@@ -1439,6 +1441,9 @@ class ResourceOptimizerApp:
         self.add_page("bookings", "Bookings", ICONS["bookings"], lambda m: BookingsPage(m, self))
         self.add_page("matcher", "Hardware Matcher", ICONS["matcher"], lambda m: MatcherPage(m, self))
         self.add_page("forecast", "Forecast", ICONS["forecast"], lambda m: ForecastPage(m, self))
+        from .campus_map import MAP_ICON, CampusMapPage  # imported here: campus_map imports this module
+
+        self.add_page("map", "Campus Map", MAP_ICON, lambda m: CampusMapPage(m, self))
         self.add_page("audit", "Audit Log", ICONS["audit"], lambda m: AuditPage(m, self), admin_only=True)
 
     def _is_admin(self) -> bool:
