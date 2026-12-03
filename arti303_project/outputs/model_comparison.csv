@@ -1,0 +1,5 @@
+model,key,cv_accuracy,cv_precision,cv_recall,cv_f1,cv_roc_auc,test_door_closed_accuracy,test_door_closed_precision,test_door_closed_recall,test_door_closed_f1,test_door_closed_roc_auc,test_door_open_accuracy,test_door_open_precision,test_door_open_recall,test_door_open_f1,test_door_open_roc_auc
+Majority-class baseline,baseline,0.8128,0.0,0.0,0.0,0.5,0.6353,0.0,0.0,0.0,0.5,0.7899,0.0,0.0,0.0,0.5
+Logistic Regression,logistic_regression,0.9586,0.9516,0.8205,0.8812,0.9925,0.9782,0.9454,0.9979,0.971,0.9915,0.9914,0.9659,0.9941,0.9798,0.9964
+Random Forest,random_forest,0.9864,0.935,0.9969,0.9649,0.9993,0.9553,0.942,0.9352,0.9386,0.9853,0.9835,0.9659,0.9551,0.9605,0.9975
+Gradient Boosting,gradient_boosting,0.981,0.9847,0.9126,0.9473,0.997,0.9411,0.9473,0.8879,0.9166,0.9894,0.9667,0.9794,0.8594,0.9155,0.9975

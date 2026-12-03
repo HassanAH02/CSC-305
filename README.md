@@ -17,6 +17,14 @@ This lab teaching Python programming in the context of AI development — data h
 | [lab02](./lab02) | Python 2 & Your First Module | 2 |
 | [lab03](lab03.ipynb) | Environments, Project Structure & Reliable | 3 |
 
+## Final project
+
+**[Smart Campus Occupancy Intelligence](./arti303_project)**: ARTI 303 final project (AI occupancy detection, Streamlit app)
+merged with the CSC 305 Smart University Resource Optimizer booking system. See
+[`arti303_project/README.md`](./arti303_project/README.md), the
+[report](./arti303_project/docs/ARTI303_Project_Report.pdf) and the
+[presentation](./arti303_project/docs/ARTI303_Presentation.pptx).
+
 ## How to use this repo
 
 **Students** — your instructor will share the link to the relevant lab folder each week. Clone or download that folder, follow the `README.md` inside it, and submit via your own repository as instructed.
