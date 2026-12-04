@@ -193,3 +193,188 @@ CREATE TABLE IF NOT EXISTS password_history (
     changed_at DATETIME NOT NULL,
     FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
+
+
+-- My Courses (Blackboard-style learning): content, announcements, discussions,
+-- assignments and submissions, quizzes, grade weights and attendance.
+CREATE TABLE IF NOT EXISTS learning_files (
+    file_id INT AUTO_INCREMENT PRIMARY KEY,
+    file_name VARCHAR(200) NOT NULL,
+    size_bytes INT NOT NULL,
+    data LONGBLOB NOT NULL,
+    uploaded_by INT NULL,
+    uploaded_at DATETIME NOT NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS course_staff (
+    course_id INT NOT NULL,
+    user_id INT NOT NULL,
+    staff_role VARCHAR(32) NOT NULL DEFAULT 'Instructor',
+    PRIMARY KEY (course_id, user_id),
+    FOREIGN KEY (course_id) REFERENCES courses(course_id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS course_content (
+    content_id INT AUTO_INCREMENT PRIMARY KEY,
+    course_id INT NOT NULL,
+    week TINYINT NOT NULL DEFAULT 0,
+    title VARCHAR(160) NOT NULL,
+    kind ENUM('File', 'Link', 'Note') NOT NULL DEFAULT 'File',
+    body TEXT NOT NULL,
+    url VARCHAR(500) NOT NULL DEFAULT '',
+    file_id INT NULL,
+    visible TINYINT(1) NOT NULL DEFAULT 1,
+    created_by INT NULL,
+    created_at DATETIME NOT NULL,
+    INDEX idx_content_course (course_id, week),
+    FOREIGN KEY (course_id) REFERENCES courses(course_id) ON DELETE CASCADE,
+    FOREIGN KEY (file_id) REFERENCES learning_files(file_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS announcements (
+    announcement_id INT AUTO_INCREMENT PRIMARY KEY,
+    course_id INT NOT NULL,
+    author_id INT NULL,
+    title VARCHAR(160) NOT NULL,
+    body TEXT NOT NULL,
+    pinned TINYINT(1) NOT NULL DEFAULT 0,
+    posted_at DATETIME NOT NULL,
+    FOREIGN KEY (course_id) REFERENCES courses(course_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS discussion_threads (
+    thread_id INT AUTO_INCREMENT PRIMARY KEY,
+    course_id INT NOT NULL,
+    author_id INT NULL,
+    title VARCHAR(160) NOT NULL,
+    body TEXT NOT NULL,
+    pinned TINYINT(1) NOT NULL DEFAULT 0,
+    locked TINYINT(1) NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL,
+    last_activity DATETIME NOT NULL,
+    FOREIGN KEY (course_id) REFERENCES courses(course_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS discussion_posts (
+    post_id INT AUTO_INCREMENT PRIMARY KEY,
+    thread_id INT NOT NULL,
+    author_id INT NULL,
+    body TEXT NOT NULL,
+    posted_at DATETIME NOT NULL,
+    FOREIGN KEY (thread_id) REFERENCES discussion_threads(thread_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS assignments (
+    assignment_id INT AUTO_INCREMENT PRIMARY KEY,
+    course_id INT NOT NULL,
+    title VARCHAR(160) NOT NULL,
+    instructions TEXT NOT NULL,
+    category ENUM('Assignment', 'Lab', 'Project') NOT NULL DEFAULT 'Assignment',
+    points DECIMAL(7,2) NOT NULL CHECK (points > 0),
+    due_at DATETIME NOT NULL,
+    late_days TINYINT NOT NULL DEFAULT 3,
+    late_penalty DECIMAL(5,2) NOT NULL DEFAULT 10,
+    file_id INT NULL,
+    published TINYINT(1) NOT NULL DEFAULT 1,
+    created_by INT NULL,
+    created_at DATETIME NOT NULL,
+    FOREIGN KEY (course_id) REFERENCES courses(course_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS submissions (
+    submission_id INT AUTO_INCREMENT PRIMARY KEY,
+    assignment_id INT NOT NULL,
+    student_id INT NOT NULL,
+    text MEDIUMTEXT NOT NULL,
+    file_id INT NULL,
+    submitted_at DATETIME NULL,
+    attempt INT NOT NULL DEFAULT 1,
+    score DECIMAL(7,2) NULL,
+    feedback TEXT NOT NULL,
+    graded_by INT NULL,
+    graded_at DATETIME NULL,
+    UNIQUE KEY uq_submission (assignment_id, student_id),
+    FOREIGN KEY (assignment_id) REFERENCES assignments(assignment_id) ON DELETE CASCADE,
+    FOREIGN KEY (student_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS quizzes (
+    quiz_id INT AUTO_INCREMENT PRIMARY KEY,
+    course_id INT NOT NULL,
+    title VARCHAR(160) NOT NULL,
+    description TEXT NOT NULL,
+    category ENUM('Quiz', 'Midterm', 'Final') NOT NULL DEFAULT 'Quiz',
+    opens_at DATETIME NOT NULL,
+    closes_at DATETIME NOT NULL,
+    time_limit INT NOT NULL DEFAULT 20,
+    max_attempts TINYINT NOT NULL DEFAULT 1,
+    show_answers TINYINT(1) NOT NULL DEFAULT 1,
+    published TINYINT(1) NOT NULL DEFAULT 1,
+    location VARCHAR(120) NOT NULL DEFAULT '',
+    created_by INT NULL,
+    created_at DATETIME NOT NULL,
+    CHECK (opens_at < closes_at),
+    FOREIGN KEY (course_id) REFERENCES courses(course_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS quiz_questions (
+    question_id INT AUTO_INCREMENT PRIMARY KEY,
+    quiz_id INT NOT NULL,
+    position INT NOT NULL DEFAULT 0,
+    kind ENUM('MCQ', 'TF', 'Short') NOT NULL,
+    prompt TEXT NOT NULL,
+    choices JSON NOT NULL,
+    answer VARCHAR(500) NOT NULL DEFAULT '',
+    points DECIMAL(6,2) NOT NULL DEFAULT 1,
+    FOREIGN KEY (quiz_id) REFERENCES quizzes(quiz_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS quiz_attempts (
+    attempt_id INT AUTO_INCREMENT PRIMARY KEY,
+    quiz_id INT NOT NULL,
+    student_id INT NOT NULL,
+    started_at DATETIME NOT NULL,
+    submitted_at DATETIME NULL,
+    answers JSON NOT NULL,
+    auto_score DECIMAL(7,2) NULL,
+    manual_score DECIMAL(7,2) NULL,
+    score DECIMAL(7,2) NULL,
+    needs_review TINYINT(1) NOT NULL DEFAULT 0,
+    feedback TEXT NOT NULL,
+    INDEX idx_attempts (quiz_id, student_id),
+    FOREIGN KEY (quiz_id) REFERENCES quizzes(quiz_id) ON DELETE CASCADE,
+    FOREIGN KEY (student_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS grade_weights (
+    course_id INT NOT NULL,
+    category VARCHAR(16) NOT NULL,
+    weight DECIMAL(5,2) NOT NULL,
+    PRIMARY KEY (course_id, category),
+    FOREIGN KEY (course_id) REFERENCES courses(course_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS attendance_sessions (
+    session_id INT AUTO_INCREMENT PRIMARY KEY,
+    course_id INT NOT NULL,
+    class_date DATE NOT NULL,
+    time_slot VARCHAR(32) NOT NULL DEFAULT '',
+    opened_at DATETIME NOT NULL,
+    closes_at DATETIME NOT NULL,
+    secret CHAR(32) NOT NULL,               -- HMAC key for the 30-second check-in codes
+    created_by INT NULL,
+    UNIQUE KEY uq_class (course_id, class_date, time_slot),
+    FOREIGN KEY (course_id) REFERENCES courses(course_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS attendance_records (
+    session_id INT NOT NULL,
+    student_id INT NOT NULL,
+    status ENUM('Present', 'Late', 'Absent', 'Excused') NOT NULL,
+    method VARCHAR(16) NOT NULL DEFAULT 'Manual',
+    checked_at DATETIME NULL,
+    PRIMARY KEY (session_id, student_id),
+    FOREIGN KEY (session_id) REFERENCES attendance_sessions(session_id) ON DELETE CASCADE,
+    FOREIGN KEY (student_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB;

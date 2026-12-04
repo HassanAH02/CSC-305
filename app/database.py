@@ -563,6 +563,10 @@ class ResourceDatabase:
         from .population import populate_campus
 
         populate_campus(self)
+        # Course pages, coursework, marks and attendance for the current term.
+        from .learning_seed import seed_learning
+
+        seed_learning(self)
         return True
 
     def _seed_initial_data(self, force: bool = False) -> None:
