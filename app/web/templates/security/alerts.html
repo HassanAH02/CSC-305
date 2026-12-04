@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% set active = "security" %}
+{% block content %}{% include "security/_tabs.html" %}
+<div class="card flush">
+  <form method="post">{{ m.csrf() }}
+  <div class="toolbar" style="padding:1rem 1.25rem 0">
+    <div class="seg">{% for st, label in [("Open", "Open"), ("Acknowledged", "Reviewed"), ("all", "All")] %}<a href="{{ url_for('security.alerts', status=st) }}" class="{{ 'active' if status == st }}">{{ _(label) }}</a>{% endfor %}</div>
+    <button class="btn" name="action" value="selected">{{ m.icon("check") }} {{ _("Mark selected as reviewed") }}</button>
+    <button class="btn" name="action" value="all">{{ _("Mark all as reviewed") }}</button></div>
+  <div class="table-wrap"><table><thead><tr><th><input type="checkbox" data-action="check-all" data-target=".alert-box" aria-label="{{ _('Select all') }}"></th><th>{{ _("When") }}</th><th>{{ _("Severity") }}</th><th>{{ _("Alert") }}</th><th>{{ _("Status") }}</th></tr></thead><tbody>
+    {% for a in rows %}<tr><td>{% if a.status == 'Open' %}<input type="checkbox" class="alert-box" name="alert_id" value="{{ a.alert_id }}">{% endif %}</td><td style="white-space:nowrap">{{ a.created_at[:16] }}</td><td>{{ m.severity(a.severity) }}</td><td>{{ a.message }}</td>
+      <td>{% if a.status == 'Open' %}<span class="badge amber">{{ _("Open") }}</span>{% else %}<span class="badge">{{ _("Reviewed by {name}", name=a.acknowledged_by) }}</span>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="5">{{ m.empty(_("No alerts."), "shield") }}</td></tr>{% endfor %}
+  </tbody></table></div></form></div>
+{% endblock %}

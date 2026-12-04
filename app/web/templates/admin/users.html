@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><div><h1>{{ _("Users") }}</h1><p>{% for r in roles %}{{ _(r) }}: <b>{{ counts[r] }}</b>{{ " · " if not loop.last }}{% endfor %}</p></div></div>
+<details class="card" {{ 'open' if not rows }}><summary>{{ m.icon("plus") }} {{ _("Add a person") }}</summary>
+  <form method="post" class="form-row" style="margin-top:.8rem">{{ m.csrf() }}<input type="hidden" name="action" value="create">
+    <div class="field"><label>{{ _("Full name") }}</label><input name="full_name" required></div>
+    <div class="field"><label>{{ _("Username") }}</label><input name="username" required autocapitalize="none"></div>
+    <div class="field"><label>{{ _("Role") }}</label><select name="role">{% for r in roles %}<option value="{{ r }}">{{ _(r) }}</option>{% endfor %}</select></div>
+    <div class="field"><label>{{ _("E-mail (optional)") }}</label><input name="email" type="email"></div>
+    <div class="field"><label>{{ _("Temporary password") }}</label><input name="password" type="text" placeholder="{{ _('Leave empty to generate one') }}"></div>
+    <div class="field"><button class="btn primary">{{ _("Create account") }}</button></div>
+  </form><small class="muted">{{ rules }} {{ _("They must choose a new password at first sign-in.") }}</small></details>
+<div class="card flush" style="margin-top:1rem">
+  <form class="toolbar" method="get" style="padding:1rem 1.25rem 0">
+    <div class="field"><input type="search" name="q" value="{{ q }}" placeholder="{{ _('Search name or username') }}" aria-label="{{ _('Search') }}"></div>
+    <div class="field"><select name="role" data-auto aria-label="{{ _('Role') }}"><option value="">{{ _("All roles") }}</option>{% for r in roles %}<option value="{{ r }}" {{ 'selected' if role == r }}>{{ _(r) }}</option>{% endfor %}</select></div>
+    <button class="btn">{{ _("Search") }}</button><span class="muted" style="align-self:center">{{ _("{n} people", n=total) }}{% if total > rows|length %} · {{ _("showing the first {n}", n=rows|length) }}{% endif %}</span></form>
+  <div class="table-wrap"><table><thead><tr><th>{{ _("Person") }}</th><th>{{ _("Role") }}</th><th>{{ _("Status") }}</th><th class="hide-sm">{{ _("Last sign-in") }}</th><th></th></tr></thead><tbody>
+    {% for u in rows %}<tr>
+      <td><div style="display:flex;gap:.6rem;align-items:center"><span class="avatar">{{ initials(u.full_name) }}</span><div><b>{{ u.full_name }}</b><span class="sub">{{ u.username }}</span></div></div></td>
+      <td>{{ m.role_badge(u.role) }}</td>
+      <td>{% if not u.is_active %}<span class="badge">{{ _("Disabled") }}</span>{% elif u.locked %}<span class="badge red">{{ _("Locked") }}</span>{% else %}<span class="badge green">{{ _("Active") }}</span>{% endif %}
+        {% if u.totp_enabled %}<span class="badge teal">2FA</span>{% endif %}{% if u.must_change_password %}<span class="badge amber">{{ _("New password due") }}</span>{% endif %}</td>
+      <td class="hide-sm">{{ (u.last_login or '—')[:16] }}</td>
+      <td><details><summary class="btn small">{{ _("Manage") }}</summary>
+        <div class="card" style="position:absolute;inset-inline-end:1.5rem;z-index:5;width:min(360px,90vw);margin-top:.3rem;box-shadow:var(--shadow-lg)">
+          <form method="post">{{ m.csrf() }}<input type="hidden" name="action" value="update"><input type="hidden" name="user_id" value="{{ u.user_id }}">
+            <div class="field"><label>{{ _("Full name") }}</label><input name="full_name" value="{{ u.full_name }}"></div>
+            <div class="field"><label>{{ _("Role") }}</label><select name="role">{% for r in roles %}<option value="{{ r }}" {{ 'selected' if u.role == r }}>{{ _(r) }}</option>{% endfor %}</select></div>
+            <div class="field"><label class="check"><input type="checkbox" name="is_active" value="1" {{ 'checked' if u.is_active }}> {{ _("Account enabled") }}</label></div>
+            <button class="btn primary small">{{ _("Save") }}</button></form>
+          <div style="display:flex;gap:.35rem;flex-wrap:wrap;margin-top:.75rem;border-top:1px solid var(--border);padding-top:.75rem">
+            {{ m.post_button(url_for('admin.users'), _("Reset password"), {"action": "reset", "user_id": u.user_id}, confirm=_("Give {name} a new temporary password?", name=u.full_name)) }}
+            {% if u.locked %}{{ m.post_button(url_for('admin.users'), _("Unlock"), {"action": "unlock", "user_id": u.user_id}) }}{% endif %}
+            {% if u.totp_enabled %}{{ m.post_button(url_for('admin.users'), _("Turn off 2FA"), {"action": "reset_2fa", "user_id": u.user_id}, confirm=_("Turn off 2-step verification for this account?")) }}{% endif %}
+            {{ m.post_button(url_for('admin.users'), _("Sign out everywhere"), {"action": "signout", "user_id": u.user_id}, cls="btn small danger") }}
+          </div></div></details></td>
+    </tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% endblock %}

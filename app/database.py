@@ -274,7 +274,7 @@ def default_db_path() -> str:
     Keeps the database out of the current directory so the app works the same
     when launched from a terminal, a desktop shortcut or a bundled installer.
     """
-    env = os.environ.get("SURO_DB_PATH")
+    env = os.environ.get("SURO_DB_URL") or os.environ.get("SURO_DB_PATH")
     if env:
         return env
     data_dir = Path.home() / ".smart_university_optimizer"
@@ -309,6 +309,38 @@ def _demo_password_hash() -> str:
     return _DEMO_HASH
 
 
+_TEST_SCHEMAS: List[Any] = []
+
+
+def open_connection(target: str):
+    """An autocommit connection with ``sqlite3.Row`` rows: SQLite file, ``:memory:`` or PostgreSQL URL.
+
+    ``postgresql://user:pass@host/dbname`` (or the ``SURO_DB_URL`` environment
+    variable picked up by ``default_db_path``) runs on a PostgreSQL server through
+    :mod:`app.dbcompat`. Setting ``SURO_TEST_POSTGRES`` to a server URL makes every
+    SQLite path use its own PostgreSQL schema instead; the test suite uses this to
+    run unchanged against PostgreSQL.
+    """
+    from . import dbcompat
+
+    if dbcompat.is_postgres_url(target):
+        return dbcompat.PgConnection(target)
+    test_url = os.environ.get("SURO_TEST_POSTGRES")
+    if test_url:
+        import atexit
+        import hashlib
+
+        key = f"m{len(_TEST_SCHEMAS)}" if target == ":memory:" else hashlib.sha1(str(target).encode()).hexdigest()[:12]
+        conn = dbcompat.PgConnection(test_url, schema=f"t{os.getpid()}_{key}")
+        if not _TEST_SCHEMAS:
+            atexit.register(lambda: [c.drop_schema() for c in _TEST_SCHEMAS if not c.raw.closed])
+        _TEST_SCHEMAS.append(conn)
+        return conn
+    conn = sqlite3.connect(target, check_same_thread=False, isolation_level=None)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
 class ResourceDatabase:
     """Thread-safe ACID relational database engine with concurrency locks and SQL triggers."""
 
@@ -321,8 +353,8 @@ class ResourceDatabase:
         """
         self.db_path = db_path
         self._lock = threading.RLock()
-        self.conn = sqlite3.connect(self.db_path, check_same_thread=False, isolation_level=None)
-        self.conn.row_factory = sqlite3.Row
+        self.conn = open_connection(db_path)
+        self.is_postgres = bool(getattr(self.conn, "is_postgres", False))
         self._initialize_schema_and_triggers()
         self._migrate_schema()
         self._ensure_security_tables()
@@ -502,6 +534,11 @@ class ResourceDatabase:
                 END;
                 """
             )
+            if self.is_postgres:
+                # executescript skips the SQLite trigger blocks; install the PL/pgSQL versions.
+                from .dbcompat import PG_TRIGGERS
+
+                self.conn.run_native(PG_TRIGGERS)
 
     # Columns added after the original demo release, so older database files
     # are upgraded in place when they are opened.

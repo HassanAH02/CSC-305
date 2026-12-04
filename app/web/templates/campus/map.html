@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><div><h1>{{ _("Campus map") }}</h1><p>{{ _("CCSIT building · find rooms, restrooms, prayer rooms and the way there.") }}</p></div>
+  <div class="actions"><div class="seg">{% for n in floors %}<a href="{{ url_for('campus.index', floor=n, sel=sel, stepfree='1' if step_free else None) }}" class="{{ 'active' if n == floor_no }}">{{ _(floor_names[n]) }}</a>{% endfor %}</div></div></div>
+<div class="cols-side">
+  <div class="stack">
+    <section class="card">
+      <form method="get"><input type="hidden" name="floor" value="{{ floor_no }}">
+        <label for="mq">{{ _("Search the building") }}</label>
+        <div style="display:flex;gap:.4rem"><input id="mq" name="q" value="{{ q }}" placeholder="{{ _('Room code, number or place') }}"><button class="btn">{{ m.icon("search") }}</button></div></form>
+      {% if q %}<ul class="list" style="margin-top:.5rem">{% for r in results %}<li><a href="{{ url_for('campus.index', floor=r.floor, sel=r.id) }}">{{ r.label }}</a></li>{% else %}<li class="muted">{{ _("Nothing found.") }}</li>{% endfor %}</ul>{% endif %}
+      <h3 style="margin-top:1rem">{{ _("Nearest") }}</h3>
+      <div class="chips">{% for kind, label in nearest %}<a class="chip" href="{{ url_for('campus.index', floor=floor_no, near=kind) }}">{{ _(label) }}</a>{% endfor %}</div>
+    </section>
+    {% if details %}
+    <section class="card">
+      <h2>{{ details.title }}</h2><p class="muted">{{ details.subtitle }}{% if details.wing %} · {{ details.wing }}{% endif %}</p>
+      {% if details.facility_id %}<a class="btn primary" href="{{ url_for('bookings.index', room=details.facility_id) }}">{{ m.icon("calendar-plus") }} {{ _("Book this room") }}</a>{% endif %}
+      {% if route %}<h3 style="margin-top:1rem">{{ _("Directions from the main entrance") }} <span class="muted">· {{ route.meters|round|int }} m</span></h3>
+        <ol class="steps">{% for s in route.steps %}<li><span>{{ s.text }}{% if s.meters %} <span class="muted">({{ s.meters|round|int }} m)</span>{% endif %}</span></li>{% endfor %}</ol>
+        <a class="btn small" href="{{ url_for('campus.index', floor=floor_no, sel=sel, stepfree=None if step_free else '1') }}">{{ _("Use stairs") if step_free else _("Step-free route (elevator)") }}</a>{% endif %}
+    </section>
+    {% endif %}
+  </div>
+  <section class="card" style="padding:.75rem">{{ svg|safe }}
+    <div class="legend" style="margin-top:.6rem;flex-wrap:wrap"><span><i style="background:#bfdbfe"></i>{{ _("Bookable room") }}</span><span><i style="background:#ccfbf1"></i>{{ _("Restroom") }}</span>
+      <span><i style="background:#fed7aa"></i>{{ _("Food & cafe") }}</span><span><i style="background:#e0e7ff"></i>{{ _("Prayer room") }}</span><span><i style="background:#2563eb"></i>{{ _("Selected / route") }}</span></div>
+  </section>
+</div>
+{% endblock %}

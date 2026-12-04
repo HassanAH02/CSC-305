@@ -1,0 +1,15 @@
+{% extends "auth_base.html" %}
+{% block form %}
+<h1>{{ _("Sign in") }}</h1>
+<p class="muted">{{ _("Use your university username and password.") }}</p>
+{% if notice %}<div class="flash info">{{ notice }}</div>{% endif %}
+{% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
+<form method="post" autocomplete="on">{{ m.csrf() }}
+  <div class="field"><label for="username">{{ _("Username") }}</label>
+    <input id="username" name="username" type="text" value="{{ username }}" autocomplete="username" autocapitalize="none" required autofocus></div>
+  <div class="field"><label for="password">{{ _("Password") }}</label>
+    <input id="password" name="password" type="password" autocomplete="current-password" required></div>
+  <button class="btn primary block">{{ _("Sign in") }}</button>
+</form>
+<p class="muted" style="margin-top:1.25rem;font-size:.85rem">{{ _("Forgot your password? Ask an administrator to reset it.") }}</p>
+{% endblock %}

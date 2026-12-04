@@ -27,4 +27,10 @@ nohup setsid bash -c '
     "
 ' >>"$LOG" 2>&1 < /dev/null &
 
+# The web version on port 8000 (shares the same database as the desktop app).
+if ! pgrep -f "app --web" >/dev/null 2>&1; then
+    nohup python -m app --web --host 0.0.0.0 --port 8000 >>/tmp/suro-web.log 2>&1 < /dev/null &
+fi
+
 echo "Started the app on the browser desktop. Open the 'Desktop (app)' port (6080). Log: $LOG"
+echo "The web version is on the 'Web app' port (8000). Log: /tmp/suro-web.log"

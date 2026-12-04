@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><div><h1>{{ _("Audit log") }}</h1><p>{{ _("Bookings, sign-ins and admin changes, recorded by the database.") }}</p></div>
+  <div class="actions"><a class="btn" href="{{ url_for('admin.audit', q=q, format='csv') }}">{{ m.icon("download") }} CSV</a></div></div>
+<div class="card flush">
+  <form class="toolbar" method="get" style="padding:1rem 1.25rem 0"><div class="field"><input type="search" name="q" value="{{ q }}" placeholder="{{ _('Search the log') }}"></div><button class="btn">{{ _("Search") }}</button>
+    <span class="muted" style="align-self:center">{{ _("{n} entries", n=total) }}</span></form>
+  <div class="table-wrap"><table><thead><tr><th>#</th><th>{{ _("When") }}</th><th>{{ _("Event") }}</th><th>{{ _("User") }}</th><th>{{ _("Details") }}</th></tr></thead><tbody>
+    {% for r in rows %}<tr><td>{{ r.log_id }}</td><td style="white-space:nowrap">{{ r.logged_at }}</td><td><span class="badge {{ 'red' if 'CANCEL' in r.event_type or 'FAIL' in r.event_type else 'blue' }}">{{ r.event_type }}</span></td><td>{{ r.username }}</td><td>{{ r.details }}</td></tr>{% endfor %}
+  </tbody></table></div></div>
+{% endblock %}

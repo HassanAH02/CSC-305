@@ -15,11 +15,15 @@
     "VNC_RESOLUTION": "1440x900x24",
     "SURO_CODESPACE": "1"
   },
-  "forwardPorts": [6080],
+  "forwardPorts": [6080, 8000],
   "portsAttributes": {
     "6080": {
       "label": "Desktop (app)",
       "onAutoForward": "openBrowser"
+    },
+    "8000": {
+      "label": "Web app",
+      "onAutoForward": "notify"
     },
     "5901": {
       "label": "VNC (optional)",

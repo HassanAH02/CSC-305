@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><div><h1>{{ _("Courses") }}</h1><p>{{ term.name if term else '' }} · {{ _("{n} sections", n=rows|length) }}</p></div>
+  <form class="actions" method="get">
+    <select name="term" data-auto aria-label="{{ _('Term') }}" style="width:auto">{% for tm in terms %}<option value="{{ tm.term_id }}" {{ 'selected' if term and tm.term_id == term.term_id }}>{{ tm.name }}</option>{% endfor %}</select>
+    {% if user.role != 'Administrator' %}<div class="seg"><a href="{{ url_for('academics.courses', term=term.term_id) }}" class="{{ 'active' if not mine }}">{{ _("All") }}</a>
+      <a href="{{ url_for('academics.courses', term=term.term_id, mine=1) }}" class="{{ 'active' if mine }}">{{ _("I teach") if user.role == 'Faculty' else _("My courses") }}</a></div>{% endif %}
+  </form></div>
+<div class="card flush">
+  <div class="toolbar" style="padding:1rem 1.25rem 0"><div class="field" style="flex:1;max-width:420px"><input type="search" data-filter="#courses" placeholder="{{ _('Filter by code, title, instructor or room') }}" aria-label="{{ _('Search') }}"></div></div>
+  {% if rows %}<div class="table-wrap"><table id="courses"><thead><tr><th>{{ _("Course") }}</th><th>{{ _("Section") }}</th><th>{{ _("Type") }}</th><th>{{ _("Instructor") }}</th><th class="num">{{ _("Students") }}</th><th>{{ _("Schedule") }}</th><th>{{ _("Room") }}</th></tr></thead><tbody>
+    {% for c in rows %}<tr><td><b>{{ c.course_code }}</b><span class="sub">{{ c.title }}</span></td><td>{{ c.section }}</td><td>{{ _(c.kind) }}</td><td>{{ c.instructor or '—' }}</td>
+      <td class="num">{{ c.enrolled }}</td><td><bdi class="ltr">{{ c.schedule or '—' }}</bdi></td>
+      <td>{% for code in c.rooms %}<a href="{{ url_for('campus.index', room=code) }}">{{ code }}</a>{{ ', ' if not loop.last }}{% else %}<span class="badge amber">{{ _("Not scheduled") }}</span>{% endfor %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% else %}{{ m.empty(_("No courses for this term yet."), "book") }}{% endif %}
+</div>
+{% if user.role == 'Administrator' %}
+<div class="grid grid-2" style="margin-top:1rem">
+  <section class="card flush"><div class="card-head"><h2>{{ _("Room usage this term") }}</h2></div>
+    <div class="table-wrap"><table><thead><tr><th>{{ _("Room") }}</th><th class="num">{{ _("Courses") }}</th><th>{{ _("Classes vs study time") }}</th></tr></thead><tbody>
+      {% for u in usage %}{% set pct = (100 * u.class_slots / u.total_slots)|round|int if u.total_slots else 0 %}<tr><td>{{ u.room_code }}</td><td class="num">{{ u.courses }}</td>
+        <td><div class="bar" title="{{ u.class_slots }} / {{ u.total_slots }}"><span style="width:{{ pct }}%"></span></div><span class="sub">{{ _("{a} class slots · {b} free for study", a=u.class_slots, b=u.study_slots) }}</span></td></tr>{% endfor %}
+    </tbody></table></div></section>
+  <section class="card"><h2>{{ _("Catalogue tools") }}</h2>
+    <p class="muted">{{ _("Re-build the class timetable for this term, or load the sample Blackboard catalogue.") }}</p>
+    <form method="post" action="{{ url_for('academics.courses_admin') }}" style="display:flex;gap:.5rem;flex-wrap:wrap">{{ m.csrf() }}<input type="hidden" name="term_id" value="{{ term.term_id }}">
+      <button class="btn" name="action" value="schedule" data-confirm="{{ _('Re-schedule every class of this term?') }}">{{ _("Re-schedule classes") }}</button>
+      <button class="btn" name="action" value="samples">{{ _("Load sample courses") }}</button></form></section>
+</div>
+{% endif %}
+{% endblock %}

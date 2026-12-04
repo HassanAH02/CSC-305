@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head">
+  <div><h1>{{ _("Hello, {name}", name=user.full_name.split(' (')[0]) }}</h1>
+    <p>{{ _(day_name) }} <bdi class="ltr">{{ today.isoformat() }}</bdi> · {{ term_note }}</p></div>
+  <div class="actions">
+    <a class="btn primary" href="{{ url_for('bookings.index') }}">{{ m.icon("plus") }} {{ _("Book a room") }}</a>
+    <a class="btn" href="{{ url_for('bookings.timetable') }}">{{ m.icon("grid") }} {{ _("Timetable") }}</a>
+  </div>
+</div>
+
+<div class="grid grid-4">
+  {% if user.role == 'Student' %}
+    {{ m.stat("graduation", stats.credits, _("Credits passed")) }}
+    {{ m.stat("book", stats.registered, _("Courses this term"), "teal") }}
+  {% elif user.role == 'Faculty' %}
+    {{ m.stat("book", stats.sections, _("Sections I teach"), "teal") }}
+    {{ m.stat("users", stats.students, _("Students enrolled")) }}
+  {% endif %}
+  {% if user.role == 'Administrator' %}
+    {{ m.stat("users", stats.active_users, _("People signed in now")) }}
+    {{ m.stat("alert", stats.open_alerts, _("Open security alerts"), "red" if stats.open_alerts else "teal") }}
+  {% endif %}
+  {{ m.stat("calendar-plus", stats.bookings_today, _("Bookings today"), "amber") }}
+  {{ m.stat("door", stats.rooms, _("Rooms open for booking"), "teal") }}
+</div>
+
+<div class="cols-main" style="margin-top:1rem">
+  <div class="stack">
+    <section class="card">
+      <div class="card-head"><h2>{{ _("My upcoming bookings") }}</h2><a href="{{ url_for('bookings.index') }}">{{ _("See all") }}</a></div>
+      {% if upcoming %}<ul class="list">
+        {% for b in upcoming %}<li>
+          <div class="when">{{ b.booking_date[8:10] }}<small>{{ b.booking_date[5:7] }}/{{ b.booking_date[2:4] }}</small></div>
+          <div class="grow"><div class="title">{{ b.room_code }} · {{ b.facility_name }}</div>
+            <div class="meta"><bdi class="ltr">{{ b.time_slot }}</bdi> · {{ b.purpose }}</div></div>
+          {{ m.post_button(url_for('bookings.cancel', booking_id=b.booking_id), _("Cancel"), cls="btn small danger", confirm=_("Cancel this booking?")) }}
+        </li>{% endfor %}</ul>
+      {% else %}{{ m.empty(_("No upcoming bookings. Book a lab or study room in seconds."), "calendar-plus") }}{% endif %}
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>{{ _("Today's room demand") }}</h2><span class="muted">{{ _("AI forecast") }}</span></div>
+      <div class="bars">
+        {% for f in forecast %}{% set pct = f.predicted_utilization_pct|round|int %}
+        <div class="bar-row"><bdi class="ltr">{{ f.time_slot }}</bdi>
+          <div class="bar" title="{{ f.status_recommendation }}"><span class="{{ 'hot' if pct >= 75 else 'warm' if pct >= 45 else 'cool' }}" style="width:{{ pct }}%"></span></div>
+          <b class="num">{{ pct }}%</b></div>
+        {% endfor %}
+      </div>
+      <p class="muted" style="margin:.75rem 0 0;font-size:.82rem">{{ _("Green slots are the best time to find a free lab.") }}</p>
+    </section>
+  </div>
+  <div class="stack">
+    {% if user.role != 'Administrator' %}
+    <section class="card">
+      <div class="card-head"><h2>{{ _("My classes today") }}</h2></div>
+      {% if classes %}<ul class="list">{% for c in classes %}<li>
+        <div class="grow"><div class="title">{{ c.course_code }} · {{ c.title }}</div>
+          <div class="meta"><bdi class="ltr">{{ c.time_slot }}</bdi> · <a href="{{ url_for('campus.index', room=c.room_code) }}">{{ c.room_code }}</a>{% if user.role == 'Student' %} · {{ c.instructor }}{% endif %}</div></div>
+      </li>{% endfor %}</ul>
+      {% else %}{{ m.empty(_("No classes today."), "book") }}{% endif %}
+    </section>
+    {% endif %}
+    <section class="card">
+      <div class="card-head"><h2>{{ _("Notifications") }}</h2><a href="{{ url_for('home.notifications') }}">{{ _("See all") }}</a></div>
+      {% if notifications %}<ul class="list">{% for n in notifications %}
+        <li class="note {{ 'unread' if not n.read_at }}"><div class="grow"><div class="title">{{ n.title }}</div>
+          <div class="meta">{{ n.body|truncate(90) }}</div><div class="meta faint">{{ n.created_at[:16] }}</div></div></li>{% endfor %}</ul>
+      {% else %}{{ m.empty(_("You're all caught up."), "bell") }}{% endif %}
+    </section>
+    <section class="card">
+      <h2>{{ _("Quick links") }}</h2>
+      <div class="chips" style="margin-top:.6rem">
+        <a class="chip" href="{{ url_for('campus.index') }}">{{ _("Campus map") }}</a>
+        <a class="chip" href="{{ url_for('academics.courses') }}">{{ _("Courses") }}</a>
+        {% if user.role == 'Student' %}<a class="chip" href="{{ url_for('academics.planner') }}">{{ _("Study planner") }}</a>{% endif %}
+        <a class="chip" href="{{ url_for('search.index', q='Which rooms are free at 10:00?') }}">{{ _("Free rooms at 10:00") }}</a>
+        <a class="chip" href="{{ url_for('home.account') }}">{{ _("My account") }}</a>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

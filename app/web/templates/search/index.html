@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><div><h1>{{ _("AI search") }}</h1><p>{{ _("Ask about rooms, courses, people and bookings in plain English.") }} <span class="badge teal">{{ engine }}</span></p></div></div>
+<section class="card">
+  <form method="get" style="display:flex;gap:.5rem">
+    <input id="q" name="q" value="{{ question }}" placeholder="{{ _('e.g. Which rooms are free at 10:00?') }}" aria-label="{{ _('Question') }}" required autofocus>
+    <button class="btn primary">{{ m.icon("sparkle") }} {{ _("Ask") }}</button></form>
+  <div class="chips" style="margin-top:.8rem">{% for s in suggestions %}<a class="chip" href="{{ url_for('search.index', q=s) }}">{{ s }}</a>{% endfor %}</div>
+</section>
+{% if error %}<div class="flash error" style="margin-top:1rem">{{ error }}</div>{% endif %}
+{% if result %}
+<section class="card flush" style="margin-top:1rem">
+  <div class="card-head"><h2>{{ _("{n} results", n=result.total) }}</h2><span class="muted" style="font-size:.85rem">{{ result.explanation }}</span></div>
+  {% if result.rows %}<div class="table-wrap"><table><thead><tr>{% for c in result.columns %}<th>{{ c.replace('_', ' ') }}</th>{% endfor %}</tr></thead><tbody>
+    {% for r in result.rows %}<tr>{% for c in result.columns %}<td>{{ r[c] if r[c] is not none else '—' }}</td>{% endfor %}</tr>{% endfor %}
+  </tbody></table></div>{% else %}{{ m.empty(_("Nothing matched.")) }}{% endif %}
+  <details style="padding:1rem 1.25rem"><summary>{{ _("Show the SQL") }}</summary><pre class="sql">{{ result.sql }}</pre></details>
+</section>
+{% endif %}
+{% endblock %}

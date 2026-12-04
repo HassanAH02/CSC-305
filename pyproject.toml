@@ -29,12 +29,17 @@ dependencies = []
 [project.optional-dependencies]
 dev = ["pytest>=7"]
 ai = ["anthropic>=1.0"]
+web = ["flask>=3.0", "waitress>=3.0"]
+postgres = ["psycopg[binary]>=3.1"]
 
 [project.scripts]
 smart-university-optimizer = "app.__main__:main"
 
 [tool.setuptools]
-packages = ["app"]
+packages = ["app", "app.web", "app.web.views"]
+
+[tool.setuptools.package-data]
+"app.web" = ["templates/*.html", "templates/*/*.html", "static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

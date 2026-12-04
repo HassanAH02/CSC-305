@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% set active = "security" %}
+{% block content %}{% include "security/_tabs.html" %}
+<div class="card" style="max-width:760px"><form method="post">{{ m.csrf() }}
+  {% for key, spec in fields.items() %}
+    {% if key in booleans %}<div class="field"><label class="check"><input type="checkbox" name="{{ key }}" value="1" {{ 'checked' if policy[key] }}> {{ _(spec[3]) }}</label></div>
+    {% else %}<div class="field"><label for="{{ key }}">{{ _(spec[3]) }}</label><input id="{{ key }}" type="number" name="{{ key }}" value="{{ policy[key] }}" min="{{ spec[1] }}" max="{{ spec[2] }}" style="max-width:160px">
+      <small class="muted">{{ _("Between {a} and {b}", a=spec[1], b=spec[2]) }}</small></div>{% endif %}
+  {% endfor %}
+  <button class="btn primary">{{ _("Save policy") }}</button></form></div>
+{% endblock %}

@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% set active = "security" %}
+{% block content %}{% include "security/_tabs.html" %}
+<div class="grid grid-4">
+  {{ m.stat("users", ov.active_users, _("People signed in now")) }}
+  {{ m.stat("check", ov.sign_ins_today, _("Sign-ins today"), "teal") }}
+  {{ m.stat("alert", ov.failed_24h, _("Failed attempts (24 h)"), "amber") }}
+  {{ m.stat("shield", ov.open_alerts, _("Open alerts"), "red" if ov.critical_alerts else "teal") }}
+</div>
+<div class="cols-main" style="margin-top:1rem">
+  <section class="card"><div class="card-head"><h2>{{ _("Sign-ins, last 14 days") }}</h2>
+    <div class="legend"><span><i style="background:var(--brand)"></i>{{ _("Successful") }}</span><span><i style="background:#ef4444"></i>{{ _("Failed") }}</span></div></div>
+    <div class="spark">{% for d, good, bad in ov.daily %}<div class="col" title="{{ d }}: {{ good }} / {{ bad }}">
+      <span class="ok" style="height:{{ (100 * good / peak)|round(1) }}%"></span><span class="bad" style="height:{{ (100 * bad / peak)|round(1) }}%"></span></div>{% endfor %}</div>
+    <div class="spark-labels"><span>{{ ov.daily[0][0] }}</span><span>{{ ov.daily[-1][0] }}</span></div>
+    <h3 style="margin-top:1.25rem">{{ _("Busiest sign-in hours") }}</h3>
+    <div class="spark" style="height:70px">{% for n in ov.by_hour %}<div class="col" title="{{ loop.index0 }}:00 · {{ n }}"><span class="ok" style="height:{{ (100 * n / hour_peak)|round(1) }}%"></span></div>{% endfor %}</div>
+    <div class="spark-labels"><span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>23:00</span></div>
+  </section>
+  <div class="stack">
+    <section class="card"><div class="card-head"><h2>{{ _("Latest alerts") }}</h2><a href="{{ url_for('security.alerts') }}">{{ _("See all") }}</a></div>
+      {% if alerts %}<ul class="list">{% for a in alerts %}<li><div class="grow"><div class="title">{{ m.severity(a.severity) }} {{ a.message }}</div><div class="meta">{{ a.created_at[:16] }}</div></div></li>{% endfor %}</ul>
+      {% else %}{{ m.empty(_("No open alerts."), "shield") }}{% endif %}</section>
+    <section class="card"><h2>{{ _("2-step verification") }}</h2>
+      {% set pct = (100 * ov.two_step_users / ov.accounts)|round|int if ov.accounts else 0 %}
+      <div class="bar" style="margin:.6rem 0"><span style="width:{{ pct }}%"></span></div>
+      <p class="muted">{{ _("{a} of {b} accounts ({p}%) use it; {c} of {d} administrators.", a=ov.two_step_users, b=ov.accounts, p=pct, c=ov.admins_two_step, d=ov.admins) }}</p>
+      <p class="muted">{{ _("Average session: {n} min · Locked accounts: {l}", n=ov.avg_session_minutes, l=ov.locked_now) }}</p></section>
+    {% if ov.top_failed %}<section class="card"><h2>{{ _("Most failed attempts (24 h)") }}</h2><ul class="list">{% for name, n in ov.top_failed %}<li><span class="grow">{{ name }}</span><span class="badge red">{{ n }}</span></li>{% endfor %}</ul></section>{% endif %}
+  </div>
+</div>
+{% endblock %}

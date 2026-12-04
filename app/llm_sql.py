@@ -13,7 +13,7 @@ answers every question offline.
 import json
 import os
 import re
-from typing import Any, Callable, Dict, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 MODEL = "claude-opus-5-5"
 
@@ -80,6 +80,16 @@ class ClaudeSQL:
     # ------------------------------------------------------------ schema
     def schema(self) -> str:
         if self._schema is None:
+            if getattr(self.db, "is_postgres", False):
+                with self.db._lock:
+                    cols = self.db.conn.execute(
+                        "SELECT table_name, column_name, data_type FROM information_schema.columns "
+                        "WHERE table_schema = current_schema() ORDER BY table_name, ordinal_position").fetchall()
+                tables: Dict[str, List[str]] = {}
+                for t, c, kind in cols:
+                    tables.setdefault(t, []).append(f"    {c} {kind.upper()}")
+                self._schema = "\n\n".join(f"CREATE TABLE {t} (\n" + ",\n".join(c) + "\n)" for t, c in tables.items())
+                return self._schema
             with self.db._lock:
                 rows = self.db.conn.execute(
                     "SELECT sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"

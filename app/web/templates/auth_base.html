@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block body %}
+<body>
+<div class="auth">
+  <section class="auth-art">
+    <div class="brand" style="padding:0;color:#fff"><span class="brand-mark">SU</span><span>{{ _(app_name) }}<small>{{ _("CCSIT · IAU") }}</small></span></div>
+    <div>
+      <h1>{{ _("One place for rooms, courses and your study plan.") }}</h1>
+      <p>{{ _("Book labs and study rooms, see the timetable, plan your degree and find your way around campus, on any device.") }}</p>
+      <ul>
+        <li>{{ m.icon("calendar-plus") }} {{ _("Conflict-free room booking with hardware matching") }}</li>
+        <li>{{ m.icon("route") }} {{ _("AI study planner on the official CCSIT plans") }}</li>
+        <li>{{ m.icon("sparkle") }} {{ _("Ask questions in plain English") }}</li>
+        <li>{{ m.icon("shield") }} {{ _("2-step verification and a full Security Center") }}</li>
+      </ul>
+    </div>
+    <small style="color:#94a3b8">{{ _("CSC 305 · Group 5MA2 · Team 6") }}</small>
+  </section>
+  <section class="auth-form">
+    <div class="auth-top">
+      <a class="icon-btn lang-btn" href="{{ url_for('auth.set_language', code='en' if lang == 'ar' else 'ar') }}">{{ 'EN' if lang == 'ar' else 'العربية' }}</a>
+      <button class="icon-btn" data-action="theme" aria-label="{{ _('Dark / light theme') }}">{{ m.icon("moon") }}</button>
+    </div>
+    <div class="auth-box">
+      <div class="brand"><span class="brand-mark">SU</span><span>{{ _(app_name) }}<small>{{ _("CCSIT · IAU") }}</small></span></div>
+      {% with messages = get_flashed_messages(with_categories=true) %}{% for cat, msg in messages %}
+        <div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}{% endwith %}
+      {% block form %}{% endblock %}
+    </div>
+  </section>
+</div>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+{% endblock %}

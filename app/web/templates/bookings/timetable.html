@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><div><h1>{{ _("Timetable") }}</h1><p>{{ _("{n} free room slots on {date}. Click a free slot to book it.", n=free, date=day.isoformat()) }}</p></div>
+  <form class="actions" method="get">
+    <a class="btn" href="{{ url_for('bookings.timetable', date=prev_day.isoformat(), type=kind) }}" aria-label="{{ _('Previous day') }}">{{ m.icon("chevron-right" if dir == "rtl" else "chevron-left") }}</a>
+    <input type="date" name="date" value="{{ day.isoformat() }}" data-auto aria-label="{{ _('Date') }}" style="width:auto">
+    <a class="btn" href="{{ url_for('bookings.timetable', date=next_day.isoformat(), type=kind) }}" aria-label="{{ _('Next day') }}">{{ m.icon("chevron-left" if dir == "rtl" else "chevron-right") }}</a>
+    <select name="type" data-auto style="width:auto" aria-label="{{ _('Room type') }}"><option value="">{{ _("All rooms") }}</option>
+      {% for tp in types %}<option value="{{ tp }}" {{ 'selected' if kind == tp }}>{{ _(tp) }}</option>{% endfor %}</select>
+  </form></div>
+<div class="card">
+  <div class="legend" style="margin-bottom:.6rem"><span><i style="background:var(--ok-50);border:1px dashed var(--ok)"></i>{{ _("Free") }}</span>
+    <span><i style="background:var(--brand)"></i>{{ _("My booking") }}</span><span><i style="background:var(--brand-100)"></i>{{ _("Booked") }}</span>
+    <span><i style="background:#e9d5ff"></i>{{ _("Class") }}</span></div>
+  <div class="table-wrap"><table class="tt"><thead><tr><th class="room">{{ _("Room") }}</th>{% for s in slots %}<th><bdi class="ltr">{{ s }}</bdi></th>{% endfor %}</tr></thead><tbody>
+    {% for r in rooms %}<tr><th class="room"><a href="{{ url_for('campus.index', room=r.room_code) }}">{{ r.room_code }}</a><span class="sub muted" style="display:block;font-weight:400">{{ r.facility_name|truncate(28) }} · {{ r.capacity }}</span></th>
+      {% for s in slots %}{% set b = bookings.get((r.facility_id, s)) %}{% set c = classes.get((r.facility_id, s)) %}<td>
+        {% if c %}<span class="cell class" title="{{ c.title }} · {{ c.instructor }}"><b>{{ c.course_code }}</b><span>{{ _("Section") }} {{ c.section }}</span></span>
+        {% elif b %}<span class="cell {{ 'mine' if b.user_id == user.user_id else 'booked' }}" title="{{ b.purpose }}"><b>{{ _("Mine") if b.user_id == user.user_id else b.full_name|truncate(18) }}</b><span>{{ b.purpose|truncate(24) }}</span></span>
+        {% elif day >= today %}<a class="cell free" href="{{ url_for('bookings.index', date=day.isoformat(), room=r.facility_id, slot=s) }}"><b>{{ _("Free") }}</b><span>{{ _("Book") }}</span></a>
+        {% else %}<span class="cell" style="background:var(--surface-2)"></span>{% endif %}
+      </td>{% endfor %}</tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% endblock %}

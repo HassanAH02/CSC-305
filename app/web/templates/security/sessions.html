@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% set active = "security" %}
+{% block content %}{% include "security/_tabs.html" %}
+<div class="card flush"><div class="card-head"><h2>{{ _("{n} open sessions", n=rows|length) }}</h2></div>
+  <div class="table-wrap"><table><thead><tr><th>{{ _("Person") }}</th><th>{{ _("Device") }}</th><th>{{ _("Signed in") }}</th><th>{{ _("Duration") }}</th><th>{{ _("Last active") }}</th><th></th></tr></thead><tbody>
+    {% for s in rows %}<tr><td><b>{{ s.full_name }}</b><span class="sub">{{ s.username }} · {{ _(s.role) }}{% if s.used_2fa %} · 2FA{% endif %}</span></td><td>{{ s.device }}</td><td>{{ s.started_at[:16] }}</td><td>{{ s.duration }}</td><td>{{ s.idle }}</td>
+      <td>{% if s.session_id != my_session %}{{ m.post_button(url_for('security.active'), _("Sign out"), {"session_id": s.session_id}, cls="btn small danger", confirm=_("Sign {name} out now?", name=s.full_name)) }}{% else %}<span class="badge blue">{{ _("You") }}</span>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="6">{{ m.empty(_("Nobody is signed in.")) }}</td></tr>{% endfor %}
+  </tbody></table></div></div>
+{% endblock %}
