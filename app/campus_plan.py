@@ -37,8 +37,8 @@ WING_NAMES: Dict[int, Dict[str, str]] = {
         "sw": "Administrative Affairs", "se": "College Administration"},
     2: {"nw": "Computer Information Systems", "n": "Laboratories 4", "ne": "Computer Science",
         "sw": "Computer Engineering", "se": "Networks & Communications"},
-    3: {"nw": "Restricted Access", "n": "North Wing", "ne": "Restricted Access",
-        "sw": "Restricted Access", "se": "Restricted Access"},
+    3: {"nw": "North-west Wing", "n": "North Wing", "ne": "North-east Wing",
+        "sw": "South-west Wing", "se": "South-east Wing"},
 }
 RESTRICTED = {(3, "nw"), (3, "ne"), (3, "sw"), (3, "se")}
 
@@ -70,6 +70,7 @@ class Room:
     code: Optional[str] = None          # bookable room code (LAB-A101), when placed
     facility_id: Optional[int] = None
     facility_name: str = ""
+    number: str = ""                    # map room number, e.g. LA105 (lab) or G212
 
     @property
     def center(self) -> Point:
@@ -78,7 +79,9 @@ class Room:
 
     @property
     def label(self) -> str:
-        return self.code or self.name or kind_label(self.kind)
+        if self.number and self.code:
+            return f"{self.number} ({self.code})"
+        return self.number or self.name or kind_label(self.kind)
 
 
 @dataclass
@@ -298,6 +301,35 @@ def _atrium(fl: Floor) -> None:
                                  rect(x0, r * 0.75, x0 + 55, r * 1.05), (x0 + 27, r * 0.7)))
 
 
+LAB_PREFIX, ROOM_PREFIX = "LA", "G"
+NUMBERED_KINDS = ("room", "service", "hall")
+WING_ORDER = ("nw", "n", "ne", "se", "sw", "atrium")   # clockwise from the north-west
+
+
+def is_lab_wing(floor: int, wing: str) -> bool:
+    return wing != "atrium" and WING_NAMES[floor][wing].startswith("Laboratories")
+
+
+def assign_numbers(fl: Floor) -> None:
+    """Give every room a number: LA + floor + nn for labs, G + floor + nn otherwise.
+
+    Rooms are numbered wing by wing (clockwise from the north-west, then the
+    atrium), from the atrium outwards.
+    """
+    counters = {LAB_PREFIX: 0, ROOM_PREFIX: 0}
+    for wing in WING_ORDER:
+        rooms = [r for r in fl.rooms if r.wing == wing and r.kind in NUMBERED_KINDS]
+        if wing == "atrium":
+            rooms.sort(key=lambda r: (r.center[1], r.center[0]))
+        else:
+            dx, dy = DIRS[wing]
+            rooms.sort(key=lambda r: (round(r.center[0] * dx + r.center[1] * dy), r.rid))
+        prefix = LAB_PREFIX if is_lab_wing(fl.number, wing) else ROOM_PREFIX
+        for room in rooms:
+            counters[prefix] += 1
+            room.number = f"{prefix}{fl.number}{counters[prefix]:02d}"
+
+
 def build_floors() -> Dict[int, Floor]:
     floors: Dict[int, Floor] = {}
     services = {1: {"sw": (5, 8, 11), "se": (4, 7, 10, 13)}, 2: {"nw": (0,), "ne": (0,)}}
@@ -312,6 +344,7 @@ def build_floors() -> Dict[int, Floor]:
             if room.kind in ("wc", "food", "prayer"):
                 fl.pois.append(Poi(f"{room.rid}-{room.kind}", n, room.kind, room.center,
                                    room.name or POI_LABELS[room.kind]))
+        assign_numbers(fl)
         floors[n] = fl
     return floors
 
@@ -323,8 +356,17 @@ def build_floors() -> Dict[int, Floor]:
 CODE_RE = re.compile(r"([A-Z])(\d)(\d+)\s*$", re.IGNORECASE)
 
 
-def placement_for(code: str) -> Optional[Tuple[int, str, int]]:
-    """(floor, wing, number) for a room code like LAB-A101, or None."""
+def is_lab_facility(code: str, facility_type: str = "") -> bool:
+    return code.upper().startswith("LAB") or "lab" in facility_type.lower()
+
+
+def placement_for(code: str, is_lab: Optional[bool] = None) -> Optional[Tuple[int, str, int]]:
+    """(floor, wing, number) for a room code like LAB-A101, or None.
+
+    The digit after the letter is the floor. Labs go to a Laboratories wing
+    on that floor (when it has one) so their map number starts with LA;
+    other rooms go to the wing their letter names.
+    """
     m = CODE_RE.search(code.strip())
     if not m:
         return None
@@ -332,6 +374,10 @@ def placement_for(code: str) -> Optional[Tuple[int, str, int]]:
     wing = CODE_WINGS.get(letter)
     if wing is None or floor not in FLOORS:
         return None
+    if is_lab if is_lab is not None else is_lab_facility(code):
+        lab_wings = [w for w in WING_ORDER[:-1] if is_lab_wing(floor, w) and (floor, w) not in RESTRICTED]
+        if lab_wings:
+            wing = lab_wings["ABCDE".index(letter) % len(lab_wings)]
     if (floor, wing) in RESTRICTED:
         wing = "n"
     return floor, wing, num
@@ -347,7 +393,7 @@ def place_facilities(floors: Dict[int, Floor], facilities: Iterable[Dict[str, ob
             room.facility_name = ""
     for fac in facilities:
         code = str(fac.get("room_code", ""))
-        where = placement_for(code)
+        where = placement_for(code, is_lab_facility(code, str(fac.get("facility_type", ""))))
         if where is None:
             continue
         floor, wing, num = where
@@ -496,13 +542,16 @@ def search(floors: Dict[int, Floor], text: str, limit: int = 30) -> List[Tuple[s
     for n in FLOORS:
         fl = floors[n]
         for room in fl.rooms:
-            hay = " ".join(filter(None, [room.code, room.facility_name, room.name, kind_label(room.kind)])).lower()
-            if (room.code or room.name or room.kind in ("wc", "food", "cafe", "prayer")) and needle in hay:
-                key = (room.code or room.name or room.rid, n)
+            hay = " ".join(filter(None, [room.number, room.code, room.facility_name, room.name,
+                                         kind_label(room.kind)])).lower()
+            searchable = room.number or room.code or room.name or room.kind in ("wc", "food", "cafe", "prayer")
+            if searchable and needle in hay:
+                key = (room.number or room.code or room.name or room.rid, n)
                 if key in seen:
                     continue
                 seen.add(key)
-                desc = f"{room.label}  ·  {room.facility_name if room.code else wing_title(n, room.wing)}  ·  Floor {n}"
+                what = f"{room.code} {room.facility_name}" if room.code else (room.name or wing_title(n, room.wing))
+                desc = f"{room.number or room.label}  ·  {what}  ·  Floor {n}"
                 out.append((desc, room))
         for poi in fl.pois:
             if needle in poi.label.lower() or needle in poi.kind:
@@ -514,6 +563,16 @@ def search(floors: Dict[int, Floor], text: str, limit: int = 30) -> List[Tuple[s
         for wing, name in WING_NAMES[n].items():
             if needle in name.lower() and (n, wing) not in RESTRICTED:
                 out.append((f"{name} wing  ·  Floor {n}", ("wing", n, wing)))
+    def rank(entry: Tuple[str, object]) -> int:
+        item = entry[1]
+        if isinstance(item, Room):
+            if needle in ((item.number or "").lower(), (item.code or "").lower()):
+                return 0
+            if item.code:
+                return 1
+        return 2
+
+    out.sort(key=rank)
     return out[:limit]
 
 

@@ -38,14 +38,14 @@ MAP_COLOURS = {
         "wc": "#134E4A", "service": "#6B5536", "hall": "#5B4A7A", "void": "#0A1222", "food": "#7C4A1E",
         "cafe": "#7C4A1E", "prayer": "#4C3F6B", "restricted": "#060B17", "restricted_outline": "#33476B",
         "bookable": "#1D4ED8", "bookable_text": "#DBEAFE", "label": "#94A3B8", "hover": "#2B4C86",
-        "selected": "#38BDF8", "route": "#38BDF8", "text": "#E2E8F0",
+        "selected": "#38BDF8", "route": "#38BDF8", "text": "#E2E8F0", "room_text": "#8FA6CC",
     },
     "light": {
         "bg": "#E9EEF6", "floor": "#D3DDEC", "room": "#FFFFFF", "outline": "#8DA2C3",
         "wc": "#CCFBF1", "service": "#E9D8B8", "hall": "#E3D8F5", "void": "#C5D0E2", "food": "#FED7AA",
         "cafe": "#FED7AA", "prayer": "#E0E7FF", "restricted": "#E9EEF6", "restricted_outline": "#A9B8CF",
         "bookable": "#BFDBFE", "bookable_text": "#1E3A8A", "label": "#475569", "hover": "#DBEAFE",
-        "selected": "#2563EB", "route": "#2563EB", "text": "#0F172A",
+        "selected": "#2563EB", "route": "#2563EB", "text": "#0F172A", "room_text": "#475569",
     },
 }
 
@@ -96,6 +96,7 @@ class FloorPlanCanvas(tk.Canvas):
     """Zoomable, pannable floor plan with hover, selection and route drawing."""
 
     MIN_SCALE, MAX_SCALE = 0.25, 4.0
+    ROOM_LABEL_SCALE = 1.05   # room numbers appear once zoomed in this far
 
     def __init__(self, master: tk.Misc, page: "CampusMapPage"):
         super().__init__(master, highlightthickness=0, bd=0)
@@ -208,13 +209,15 @@ class FloorPlanCanvas(tk.Canvas):
         item = self.create_polygon(self._flat(room.poly), fill=fill, outline=outline, width=width, tags=tags)
         if kind == "void":
             self.itemconfigure(item, stipple="gray25", fill=c["outline"])
-        if room.code and self.scale_ >= 0.45:
-            x, y = self.to_screen(room.center)
-            self.create_text(x, y, text=room.code.split("-")[-1], fill=c["bookable_text"],
-                             font=self.page.app.fonts["small_bold"], tags=tags)
-        elif kind in ("hall", "prayer", "food") and self.scale_ >= 0.9 and room.name:
-            x, y = self.to_screen(room.center)
-            self.create_text(x, y, text=room.name, fill=c["text"], font=self.page.app.fonts["small"], tags=tags)
+        f = self.page.app.fonts
+        x, y = self.to_screen(room.center)
+        if kind == "hall" and self.scale_ >= 0.9 and room.name:
+            self.create_text(x, y, text=room.name, fill=c["text"], font=f["small"], tags=tags)
+        elif room.code and self.scale_ >= 0.45:
+            self.create_text(x, y, text=room.number, fill=c["bookable_text"], font=f["small_bold"], tags=tags)
+        elif room.number and self.scale_ >= self.ROOM_LABEL_SCALE:
+            size = max(7, min(f["small"][1], int(7 * self.scale_)))
+            self.create_text(x, y, text=room.number, fill=c["room_text"], font=(f["small"][0], size), tags=tags)
 
     def _draw_badge(self, poi: cp.Poi, size: float, c: Dict[str, str], f: Dict[str, Any]) -> None:
         colour, glyph = BADGES.get(poi.kind, ("#94A3B8", "•"))
@@ -252,6 +255,7 @@ class FloorPlanCanvas(tk.Canvas):
             self.hover = ident
             self.configure(cursor="hand2" if ident else "")
             self.redraw()
+            self.page.show_hover(ident)
 
     def _on_motion(self, e: tk.Event) -> None:
         if self._drag:
@@ -438,6 +442,10 @@ class CampusMapPage(Page):
             b.pack(pady=1)
             self.floor_buttons[n] = b
 
+        self.hover_card = ttk.Frame(holder, style="Card.TFrame", padding=(12, 8))
+        self.hover_var = tk.StringVar(master=self.app.root)
+        ttk.Label(self.hover_card, textvariable=self.hover_var, style="Card.TLabel").pack()
+
         legend = ttk.Frame(holder, style="Card.TFrame", padding=(6, 6))
         legend.place(relx=1.0, rely=1.0, x=-16, y=-16, anchor="se")
         self._legend_swatches: List[Tuple[tk.Label, str]] = []
@@ -590,14 +598,15 @@ class CampusMapPage(Page):
         wing = cp.wing_title(t.floor, t.wing)
         if t.code:
             fac = next((x for x in self.app.facilities() if x["facility_id"] == t.facility_id), None)
-            self.sel_title.set(t.code)
+            self.sel_title.set(t.number or t.code)
             extra = f"\n{fac['capacity']} seats  ·  {fac['gpu_model']}" if fac else ""
-            self.sel_sub.set(f"{t.facility_name}\n{wing}  ·  {cp.FLOOR_NAMES[t.floor]}{extra}")
+            self.sel_sub.set(f"{t.facility_name}  ·  booked as {t.code}\n{wing}  ·  {cp.FLOOR_NAMES[t.floor]}{extra}")
             self.book_btn.pack(side=tk.LEFT)
             self.web_btn.pack(side=tk.LEFT, padx=(8, 0))
         else:
-            self.sel_title.set(t.name or cp.kind_label(t.kind))
-            self.sel_sub.set(f"{wing}  ·  {cp.FLOOR_NAMES[t.floor]}")
+            self.sel_title.set(t.number or t.name or cp.kind_label(t.kind))
+            kind = "Lab" if t.number.startswith(cp.LAB_PREFIX) else (t.name or cp.kind_label(t.kind))
+            self.sel_sub.set(f"{kind}  ·  {wing}  ·  {cp.FLOOR_NAMES[t.floor]}")
 
     def _render_directions(self, route: Optional[cp.Route]) -> None:
         for child in self.dir_body.winfo_children():
@@ -616,6 +625,28 @@ class CampusMapPage(Page):
             meters = f"  ({step.meters:.0f} m)" if step.meters >= 1 else ""
             ttk.Label(row, text=step.text + meters, style="Card.TLabel", wraplength=255,
                       justify=tk.LEFT).pack(side=tk.LEFT, anchor=tk.W)
+
+    def describe(self, item: Target) -> str:
+        if isinstance(item, cp.Poi):
+            return f"{item.label}  ·  {cp.FLOOR_NAMES[item.floor]}"
+        parts = [item.number or item.name or cp.kind_label(item.kind)]
+        if item.code:
+            parts.append(f"{item.code} {item.facility_name}")
+        elif item.name and item.number:
+            parts.append(item.name)
+        elif item.kind != "room":
+            parts.append(cp.kind_label(item.kind))
+        parts.append(cp.wing_title(item.floor, item.wing))
+        parts.append(cp.FLOOR_NAMES[item.floor])
+        return "  ·  ".join(parts)
+
+    def show_hover(self, ident: Optional[str]) -> None:
+        item: Optional[Target] = (self.poi_by_id(ident) or self.room_by_id(ident)) if ident else None
+        if item is None or (isinstance(item, cp.Room) and item.kind == "void"):
+            self.hover_card.place_forget()
+            return
+        self.hover_var.set(self.describe(item))
+        self.hover_card.place(x=16, rely=1.0, y=-16, anchor="sw")
 
     def go_nearest(self, kind: str) -> None:
         found = cp.nearest(self.floors, kind)

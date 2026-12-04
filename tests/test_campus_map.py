@@ -48,7 +48,11 @@ class TestCampusPlan(unittest.TestCase):
         placed = {r.code: r for r in cp.place_facilities(self.floors, SEED)}
         self.assertEqual(set(placed), {f["room_code"] for f in SEED})
         self.assertEqual((placed["LAB-A101"].floor, placed["LAB-A101"].wing), (1, "nw"))
-        self.assertEqual((placed["LAB-B201"].floor, placed["LAB-B201"].wing), (2, "ne"))
+        # labs go to a Laboratories wing on their floor, so their map number starts with LA
+        self.assertEqual((placed["LAB-B201"].floor, placed["LAB-B201"].wing), (2, "n"))
+        for code in ("LAB-A101", "LAB-A102", "LAB-B201", "LAB-B204", "LAB-C105"):
+            self.assertTrue(placed[code].number.startswith("LA" + code[5]), code)
+        self.assertTrue(placed["SR-D301"].number.startswith("G3"))
         # floor 3 diagonal wings are restricted, so D3xx rooms go to the north wing
         self.assertEqual((placed["SR-D301"].floor, placed["SR-D301"].wing), (3, "n"))
         self.assertIsNone(cp.placement_for("ROOM-XYZ"))
@@ -63,10 +67,24 @@ class TestCampusPlan(unittest.TestCase):
         self.assertEqual(set(route.paths), {1, 2})
         texts = " | ".join(s.text for s in route.steps)
         self.assertIn("stairs", texts)
-        self.assertIn("Computer Science", texts)
+        self.assertIn("Laboratories 4", texts)
         self.assertGreater(route.meters, 20)
         lift = cp.route_to_room(self.floors, room, step_free=True)
         self.assertIn("elevator", " ".join(s.text for s in lift.steps))
+
+    def test_plan_05a_every_room_numbered(self):
+        for n, fl in self.floors.items():
+            numbers = [r.number for r in fl.rooms if r.kind in cp.NUMBERED_KINDS]
+            self.assertTrue(all(numbers), n)
+            self.assertEqual(len(numbers), len(set(numbers)), n)
+            for room in fl.rooms:
+                if room.number:
+                    lab = cp.is_lab_wing(n, room.wing)
+                    self.assertTrue(room.number.startswith(("LA" if lab else "G") + str(n)), room.number)
+        self.assertTrue(any(r.number == "LA101" for r in self.floors[1].rooms))
+        self.assertTrue(any(r.number == "G101" for r in self.floors[1].rooms))
+        hit = cp.search(self.floors, "LA101")[0][1]
+        self.assertEqual(hit.number, "LA101")
 
     def test_plan_05_nearest_and_search(self):
         for kind in ("wc", "prayer", "food", "cafe"):
@@ -113,7 +131,8 @@ class TestCampusMapPage(unittest.TestCase):
     def test_map_02_select_room_shows_route_and_books(self):
         self.assertTrue(self.page.select_room_code("LAB-B201"))
         self.assertEqual(self.page.canvas.floor, 2)
-        self.assertEqual(self.page.sel_title.get(), "LAB-B201")
+        self.assertTrue(self.page.sel_title.get().startswith("LA2"))
+        self.assertIn("LAB-B201", self.page.sel_sub.get())
         self.assertIsNotNone(self.page.canvas.route)
         self.assertGreater(len(self.page.dir_body.winfo_children()), 3)
         self.page.book_target()
@@ -123,7 +142,8 @@ class TestCampusMapPage(unittest.TestCase):
         self.page.set_query("C105")
         self.assertTrue(self.page._results)
         self.page._choose_result(0)
-        self.assertEqual(self.page.sel_title.get(), "LAB-C105")
+        self.assertTrue(self.page.sel_title.get().startswith("LA1"))
+        self.assertIn("LAB-C105", self.page.sel_sub.get())
         self.assertEqual(self.page.query(), "")
 
     def test_map_04_click_room_on_canvas(self):

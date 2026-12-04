@@ -51,7 +51,8 @@ The **Campus Map** page is an in-app wayfinding map of the CCSIT building, laid 
 * Detailed floor plans for floors 1, 2 and 3 with every wing (Laboratories 1 to 4, Administrative Affairs, College Administration, Computer Information Systems, Computer Science, Computer Engineering, Networks & Communications), the atrium, halls, restrooms, stairs, elevators, entrances, food court, cafe and prayer room. Restricted areas on floor 3 are shown as outlines.
 * Zoom (buttons or mouse wheel), drag to pan, re-centre, and a floor switcher.
 * Side panel with search (room codes, lab names, places, wings), the nearest restroom, prayer room, food and cafe from the main entrance, and step-by-step directions drawn on the map, with a step-free (elevator) option.
-* Bookable rooms are highlighted and placed by their room code (`LAB-B201` is wing B on floor 2). Select one to see its details and press **Book this room**.
+* Every room has a number shown on the map when you zoom in: labs are `LA` + floor + number (`LA104`), other rooms `G` + floor + number (`G212`). Rooms are numbered wing by wing, from the atrium outwards, and the numbers are searchable.
+* Bookable rooms are highlighted and placed by their booking code: the digit is the floor, and labs go to a Laboratories wing (`LAB-B201` sits in `LA204`, Laboratories 4, floor 2). Select one to see its details and press **Book this room**.
 * **Open web map** still opens the full web map; point it elsewhere with `SURO_MAP_URL` or `map_url` in the settings file.
 
 The floor plans are a schematic drawn after the web map (`app/campus_plan.py`); use the web map for exact room-level positions.
