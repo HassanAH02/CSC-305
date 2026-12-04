@@ -294,7 +294,7 @@ table(para_cells([
     ["Turki Al Sugair", "UI design and styling, charts (visualize.py), screenshots"],
     ["Salman Al Safwan", "Validation and cleaning rules, test suite, README and reproducibility"],
 ]), [5 * cm, 11.6 * cm])
-P("<i>Contributions are a proposed split; each member should confirm or edit their row before submission.</i>")
+P("The ARTI 303 group is the same team as CSC 305 Group 5MA2, Team 6. Generative AI assistance is documented in the AI Usage Report.")
 
 
 def footer(canvas, doc):

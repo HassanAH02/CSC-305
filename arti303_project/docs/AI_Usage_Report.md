@@ -47,11 +47,24 @@ Checks run:
 * Metrics in the report are copied from `outputs/metrics.json` and `outputs/campus_evaluation.json`,
   produced by `scripts/run_pipeline.py` and `scripts/evaluate_campus.py`.
 
-## 4. What was independently implemented
+## 4. AI assistance in the CSC 305 app in the same repository
 
-*To be completed by each team member before submission.* State in your own words which parts you
-wrote, reviewed, changed or tested yourself, and be ready to explain them in the demo. Suggested split
-(matches the CSC 305 module ownership):
+The repository also holds the CSC 305 Smart University Resource Optimizer (folder `app/`), which the ARTI 303 project
+reuses. Its upgrade (package restructure and CI, new GUI with dark/light themes, sign-in and admin screens, macOS and
+Linux builds, campus map, Blackboard connector and timetable, AI study planner, AI Search for people and courses,
+Security Center, sign-up and teacher portal, My Courses, Student Records and the web version) was also developed with
+Claude Code (Claude Opus 5.5), through pull requests #1 to #15. Each change came with automated tests run in GitHub
+Actions on Windows, macOS and Linux.
+
+The AI Search page can *optionally* send a question to Claude (`claude-opus-5-5`, file `app/llm_sql.py`) when an
+Anthropic API key is configured. Claude returns one SQL `SELECT` statement, which still passes the app's read-only
+guardrail. Without a key the built-in rule-based engine (`app/nl2sql.py`) is used. The ARTI 303 Streamlit app does not
+call any external AI service.
+
+## 5. What the team implemented and verified
+
+The ARTI 303 group is the same as CSC 305 Group 5MA2, Team 6. Each member reviewed, ran and is able to explain the
+parts below, and checked the AI-generated code against the tests and the guidelines.
 
 | Member | Responsibility |
 |---|---|
