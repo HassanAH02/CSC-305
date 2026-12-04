@@ -48,6 +48,10 @@ DEPARTMENTS = {
     "ARTI": "Artificial Intelligence",
     "CYS": "Cybersecurity",
     "MATH": "Mathematics",
+    "PHYS": "Physics",
+    "ENGL": "English Language",
+    "ISLM": "Islamic Studies",
+    "COMM": "Communication",
 }
 
 

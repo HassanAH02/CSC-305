@@ -114,6 +114,28 @@ CREATE TABLE IF NOT EXISTS course_meetings (
     FOREIGN KEY (facility_id) REFERENCES facilities(facility_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+-- AI advisor: course registrations and passed courses per student
+CREATE TABLE IF NOT EXISTS registrations (
+    registration_id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    course_id INT NOT NULL,
+    term_id INT NOT NULL,
+    course_code VARCHAR(16) NOT NULL,
+    registered_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_student_course_term (user_id, term_id, course_code),
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    FOREIGN KEY (course_id) REFERENCES courses(course_id) ON DELETE CASCADE,
+    FOREIGN KEY (term_id) REFERENCES terms(term_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS completed_courses (
+    user_id INT NOT NULL,
+    course_code VARCHAR(16) NOT NULL,
+    grade VARCHAR(4) NOT NULL DEFAULT '',
+    PRIMARY KEY (user_id, course_code),
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS audit_logs (
     log_id INT AUTO_INCREMENT PRIMARY KEY,
     event_type VARCHAR(32) NOT NULL,
@@ -290,6 +312,25 @@ class ResourceDatabase:
                     time_slot TEXT NOT NULL,
                     -- a room holds at most one class per weekday and slot in a term
                     UNIQUE (term_id, facility_id, weekday, time_slot)
+                );
+
+                -- AI advisor: a student's course registrations and passed courses
+                CREATE TABLE IF NOT EXISTS registrations (
+                    registration_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                    course_id INTEGER NOT NULL REFERENCES courses(course_id) ON DELETE CASCADE,
+                    term_id INTEGER NOT NULL REFERENCES terms(term_id) ON DELETE CASCADE,
+                    course_code TEXT NOT NULL,
+                    registered_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    -- one section of a course per student and term
+                    UNIQUE (user_id, term_id, course_code)
+                );
+
+                CREATE TABLE IF NOT EXISTS completed_courses (
+                    user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+                    course_code TEXT NOT NULL,
+                    grade TEXT NOT NULL DEFAULT '',
+                    PRIMARY KEY (user_id, course_code)
                 );
 
                 CREATE TABLE IF NOT EXISTS audit_logs (

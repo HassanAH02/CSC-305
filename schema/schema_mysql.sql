@@ -98,6 +98,28 @@ CREATE TABLE IF NOT EXISTS course_meetings (
     FOREIGN KEY (facility_id) REFERENCES facilities(facility_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+-- AI advisor: course registrations and passed courses per student
+CREATE TABLE IF NOT EXISTS registrations (
+    registration_id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    course_id INT NOT NULL,
+    term_id INT NOT NULL,
+    course_code VARCHAR(16) NOT NULL,
+    registered_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_student_course_term (user_id, term_id, course_code),
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    FOREIGN KEY (course_id) REFERENCES courses(course_id) ON DELETE CASCADE,
+    FOREIGN KEY (term_id) REFERENCES terms(term_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS completed_courses (
+    user_id INT NOT NULL,
+    course_code VARCHAR(16) NOT NULL,
+    grade VARCHAR(4) NOT NULL DEFAULT '',
+    PRIMARY KEY (user_id, course_code),
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS audit_logs (
     log_id INT AUTO_INCREMENT PRIMARY KEY,
     event_type VARCHAR(32) NOT NULL,
