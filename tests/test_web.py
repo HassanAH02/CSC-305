@@ -268,16 +268,16 @@ class PlannerAndSearchTests(WebTestCase):
 
 
 class AdminTests(WebTestCase):
-    def test_create_promote_reset_and_notify(self):
+    def test_create_change_role_reset_and_notify(self):
         a = self.client("admin")
         r = self.post(a, "/admin/users", {"action": "create", "full_name": "Dr. Web Teacher", "username": "drweb",
-                                          "role": "Student", "email": "drweb@example.com"}, follow=True)
+                                          "role": "Faculty", "email": "drweb@example.com"}, follow=True)
         self.assertIn(b"Temporary password", r.data)
         uid = self.db.conn.execute("SELECT user_id FROM users WHERE username = 'drweb'").fetchone()[0]
         self.assertEqual(self.svc.notifications.preferences(uid)["email"], "drweb@example.com")
         self.post(a, "/admin/users", {"action": "update", "user_id": uid, "full_name": "Dr. Web Teacher",
-                                      "role": "Faculty", "is_active": "1"})
-        self.assertEqual(self.accounts.get_user(uid)["role"], "Faculty")
+                                      "role": "Student", "is_active": "1"})
+        self.assertEqual(self.accounts.get_user(uid)["role"], "Student")
         titles = [n["title"] for n in self.svc.notifications.list(uid)]
         self.assertIn("Your role changed", titles)
         self.assertTrue(any(m["to"] == "drweb@example.com" for m in self.mailer.outbox))
