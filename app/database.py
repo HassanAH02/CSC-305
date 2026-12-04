@@ -326,6 +326,9 @@ class ResourceDatabase:
         self._initialize_schema_and_triggers()
         self._migrate_schema()
         self._ensure_security_tables()
+        from .people import ensure_schema as _ensure_people_schema  # sign-up, promotions, teaching tables
+
+        _ensure_people_schema(self)
         self._seed_default_time_slots()
         if seed_demo:
             self._seed_initial_data()

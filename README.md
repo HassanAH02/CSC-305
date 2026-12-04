@@ -52,7 +52,7 @@ A desktop app for booking university labs and study rooms: plain-English search 
 
 ```
 python -m app                  # open the desktop app (Windows, macOS, Linux)
-python -m app --self-test      # headless 6-suite check
+python -m app --self-test      # headless 8-suite check
 python -m app --db my.db       # use a specific database file
 python -m pytest               # full test suite (pip install -e ".[dev]" first)
 ```
@@ -101,6 +101,36 @@ For everyone:
 The sample data includes a month of realistic sign-in history for the sample accounts and a few incidents to explore (a password-guessing attack that locked an account, someone trying `admin` and `root` at night, a sign-in from a new device). Your own administrator account starts with a clean history.
 
 ![2-step verification setup](docs/screenshots/security_two_step.png)
+
+### Sign-up, promotions and the Dr./teacher portal
+
+![Teaching portal overview](docs/screenshots/teacher_overview.png)
+
+**Create your own account.** The sign-in screen has *New here? Create an account*. Pick Student or Faculty (Dr./Teacher) and enter your full name, university ID, university email, a username and a password.
+
+* **One account per person**: each university ID and each email can belong to only one account (checked on sign-up and enforced by unique indexes in the database). The sample students already carry their ID, so they can't sign up twice.
+![Create your account](docs/screenshots/sign_up.png)
+
+* Student accounts work straight away. Faculty sign-ups wait for an administrator, who approves or rejects them on **Sign-ups & Offers > Sign-up requests** (an alert is raised for each one).
+* Administrators can turn sign-up off, turn faculty sign-up off, or change the allowed email domains (default `iau.edu.sa`) in **Sign-ups & Offers > Sign-up settings**.
+
+**Promotions need the person's consent.** On the **Users** page, select someone and click **★ Promote** to offer a higher role (Student to Faculty or Administrator, Faculty to Administrator), with an optional message and an expiry (default 14 days). Nothing changes until that person accepts: they see the offer when they open the app (and a **★ Offer** button in the top bar) and accept with their password, or decline. Administrators can follow and withdraw offers on **Sign-ups & Offers > Promotion offers**. Raising someone's role from the Edit form is refused; lowering a role still works there.
+
+![Promotion offer](docs/screenshots/offer_dialog.png)
+
+**Teaching portal (Faculty).** Faculty get **My teaching** in the sidebar:
+
+* **Overview**: sections and students this term, teaching and office hours per week, the next class, this week's classes and the teacher's profile (title, department, office, email, phone; *Edit profile*).
+* **Sections & class lists**: every section with its schedule, room and registered/seats; select one for the class list (university ID, name, program, email) and export it to CSV.
+* **Weekly schedule**: a Sunday-to-Thursday calendar of classes (purple) and office hours (green).
+* **Office hours**: add, edit or delete office hours (in person, online or both). They can't overlap each other or the teacher's own classes.
+* **Faculty directory**: every teacher's department, office, email, courses this term and office hours.
+
+Administrators get the same portal for any teacher they pick, plus *Assign a section* and *Remove from section*. Students see the **Faculty** page as the directory, limited to their own teachers by default.
+
+![Weekly schedule](docs/screenshots/teacher_schedule.png)
+
+For developers: the teacher role is `Faculty` (`app.accounts.TEACHER_ROLE`). `course_instructors` links faculty accounts to sections (filled from the Blackboard instructor names, editable by admins) and `TeachingService.teaches(user_id, course_id)` / `sections(user_id)` in `app/teaching.py` are the checks other modules should use. New columns on `users`: `email`, `university_id`, `title`, `department`, `office`, `phone`, `signup_status`, `created_at`; new tables `role_offers`, `course_instructors` and `office_hours`.
 
 ### Blackboard courses and the two-term calendar
 
@@ -190,6 +220,8 @@ The floor plans are a schematic drawn after the web map (`app/campus_plan.py`); 
 | `app/study_plans.py`, `app/advisor.py`, `app/planner_gui.py` | Official CCSIT study plans (CS, AI, CIS, CYS), AI advisor: prerequisites, automatic clash-free registration, year-by-year plan, plain-English requests, and the Study Planner page |
 | `app/campus_map.py`, `app/campus_plan.py` | Campus Map page and the floor plans, search and routing behind it |
 | `app/admin_gui.py` | Sign-in / first-run screen (with the 2-step code step) and the admin pages |
+| `app/people.py`, `app/people_gui.py` | Self sign-up (one account per person), faculty sign-up approval, promotion offers that need the person's consent, profiles, and the Sign-ups & Offers page |
+| `app/teaching.py`, `app/teaching_gui.py` | Dr./teacher portal: sections, class lists, weekly schedule, office hours, section assignment and the faculty directory |
 | `app/sessions.py`, `app/security_gui.py` | Security Center: sessions, sign-in/sign-out history, security events, alerts, policy, My account window and idle sign-out |
 | `app/qrcode.py`, `app/security_seed.py` | QR code generator for 2-step setup, and the sample sign-in history |
 | `app/gui.py` | Desktop GUI: sidebar app with dashboard, visual timetable, bookings, AI search, matcher, forecast and audit log; dark/light theme |
