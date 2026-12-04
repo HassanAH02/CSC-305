@@ -350,6 +350,9 @@ class AccountService:
                 raise ValidationError(f"Room #{facility_id} not found.")
             if self.conn.execute("SELECT 1 FROM bookings WHERE facility_id = ? LIMIT 1", (facility_id,)).fetchone():
                 raise ValidationError(f"{row['room_code']} has booking history, so it can't be deleted. Disable it instead.")
+            if self.conn.execute("SELECT 1 FROM course_meetings WHERE facility_id = ? LIMIT 1", (facility_id,)).fetchone():
+                raise ValidationError(f"{row['room_code']} has classes on its timetable, so it can't be deleted. "
+                                      "Close it and rebuild the course schedule instead.")
             self.conn.execute("DELETE FROM facilities WHERE facility_id = ?", (facility_id,))
             self._audit("ROOM_DELETED", admin["user_id"], f"Deleted room {row['room_code']}", facility_id=facility_id)
 
@@ -398,7 +401,7 @@ class AccountService:
             label = self._clean_slot(start, end, exclude_slot_id=slot_id)
             if label != row["label"] and self._slot_in_use(row["label"]):
                 raise ValidationError(
-                    f"{row['label']} already has bookings, so its times can't change. Disable it and add a new slot instead."
+                    f"{row['label']} already has bookings or classes, so its times can't change. Disable it and add a new slot instead."
                 )
             try:
                 self.conn.execute(
@@ -431,7 +434,7 @@ class AccountService:
             if not row:
                 raise ValidationError(f"Time slot #{slot_id} not found.")
             if self._slot_in_use(row["label"]):
-                raise ValidationError(f"{row['label']} has booking history, so it can't be deleted. Disable it instead.")
+                raise ValidationError(f"{row['label']} has bookings or classes, so it can't be deleted. Disable it instead.")
             if row["is_active"] and self.conn.execute(
                 "SELECT COUNT(*) FROM time_slots WHERE is_active = 1 AND slot_id != ?", (slot_id,)
             ).fetchone()[0] == 0:
@@ -440,4 +443,7 @@ class AccountService:
             self._audit("SLOT_DELETED", admin["user_id"], f"Deleted time slot {row['label']}")
 
     def _slot_in_use(self, label: str) -> bool:
-        return self.conn.execute("SELECT 1 FROM bookings WHERE time_slot = ? LIMIT 1", (label,)).fetchone() is not None
+        return any(
+            self.conn.execute(f"SELECT 1 FROM {table} WHERE time_slot = ? LIMIT 1", (label,)).fetchone()
+            for table in ("bookings", "course_meetings")
+        )

@@ -54,6 +54,50 @@ CREATE TABLE IF NOT EXISTS bookings (
     FOREIGN KEY (user_id) REFERENCES users(user_id)
 ) ENGINE=InnoDB;
 
+-- Academic calendar: two terms a year, courses imported from Blackboard Learn
+CREATE TABLE IF NOT EXISTS terms (
+    term_id INT AUTO_INCREMENT PRIMARY KEY,
+    code VARCHAR(16) NOT NULL UNIQUE,            -- e.g. 2026-1
+    name VARCHAR(80) NOT NULL,
+    academic_year VARCHAR(16) NOT NULL,
+    term_number TINYINT NOT NULL CHECK (term_number IN (1, 2)),
+    start_date DATE NOT NULL,
+    end_date DATE NOT NULL,
+    bb_term_id VARCHAR(64) NULL,
+    CHECK (start_date < end_date)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS courses (
+    course_id INT AUTO_INCREMENT PRIMARY KEY,
+    term_id INT NOT NULL,
+    course_code VARCHAR(16) NOT NULL,
+    section VARCHAR(8) NOT NULL,
+    title VARCHAR(160) NOT NULL,
+    department VARCHAR(80) NOT NULL DEFAULT '',
+    instructor VARCHAR(160) NOT NULL DEFAULT '',
+    enrolled INT NOT NULL DEFAULT 0,
+    kind ENUM('Lecture', 'Lab', 'Seminar') NOT NULL DEFAULT 'Lecture',
+    meetings_per_week TINYINT NOT NULL DEFAULT 2,
+    needs VARCHAR(16) NOT NULL DEFAULT '',
+    bb_course_id VARCHAR(64) NULL,
+    source VARCHAR(32) NOT NULL DEFAULT 'Blackboard',
+    UNIQUE KEY uq_course_section (term_id, course_code, section),
+    FOREIGN KEY (term_id) REFERENCES terms(term_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS course_meetings (
+    meeting_id INT AUTO_INCREMENT PRIMARY KEY,
+    course_id INT NOT NULL,
+    term_id INT NOT NULL,
+    facility_id INT NOT NULL,
+    weekday TINYINT NOT NULL CHECK (weekday BETWEEN 0 AND 6),   -- 0 = Monday
+    time_slot VARCHAR(32) NOT NULL,
+    UNIQUE KEY uq_room_week_slot (term_id, facility_id, weekday, time_slot),
+    FOREIGN KEY (course_id) REFERENCES courses(course_id) ON DELETE CASCADE,
+    FOREIGN KEY (term_id) REFERENCES terms(term_id) ON DELETE CASCADE,
+    FOREIGN KEY (facility_id) REFERENCES facilities(facility_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS audit_logs (
     log_id INT AUTO_INCREMENT PRIMARY KEY,
     event_type VARCHAR(32) NOT NULL,

@@ -38,6 +38,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 import tkinter.font as tkfont
 
+from .academics import AcademicService
 from .database import TIME_SLOTS, ResourceDatabase, default_db_path
 from .matcher import HardwareAndMLEngine
 from .nl2sql import NL2SQLEngine
@@ -82,6 +83,8 @@ LIGHT = {
     "grid_booked_text": "#334155",
     "grid_mine": "#DBEAFE",
     "grid_mine_text": "#1E40AF",
+    "grid_class": "#EDE9FE",
+    "grid_class_text": "#5B21B6",
 }
 
 DARK = {
@@ -116,6 +119,8 @@ DARK = {
     "grid_booked_text": "#CBD5E1",
     "grid_mine": "#1E3A8A",
     "grid_mine_text": "#BFDBFE",
+    "grid_class": "#2E1065",
+    "grid_class_text": "#C4B5FD",
 }
 
 PALETTES = {"light": LIGHT, "dark": DARK}
@@ -129,6 +134,7 @@ ICONS = {
     "matcher": "⚙",     # ⚙
     "forecast": "↗",    # ↗
     "audit": "✑",       # ✑
+    "courses": "✎",     # ✎
     "dark": "☾",        # ☾
     "light": "☀",       # ☀
     "prev": "‹",        # ‹
@@ -537,20 +543,24 @@ class DashboardPage(Page):
             "SELECT COUNT(*) AS c FROM bookings WHERE user_id = ? AND status = 'Confirmed' AND booking_date >= ?",
             (user.get("user_id", -1), today),
         )[0]["c"]
-        free = max(0, len(facilities) * len(slots) - len(todays))
+        classes = app.classes_on(datetime.date.today())
+        free = max(0, len(facilities) * len(slots) - len(todays) - len(classes))
         self.stat_vars["facilities"][0].set(str(len(facilities)))
         buildings = len({f["building"] for f in facilities})
         self.stat_vars["facilities"][1].set(f"across {buildings} buildings")
         self.stat_vars["today"][0].set(str(len(todays)))
         self.stat_vars["free"][0].set(str(free))
-        self.stat_vars["free"][1].set(f"of {len(facilities) * len(slots)} room-slots")
+        self.stat_vars["free"][1].set(f"of {len(facilities) * len(slots)} room-slots · {len(classes)} classes")
         self.stat_vars["mine"][0].set(str(mine))
         fc = app.ml.forecast_peak_utilization(today)
         self.chart.set_data([(f["time_slot"].split(" - ")[0], f["predicted_utilization_pct"]) for f in fc])
         if fc:
             best = min(fc, key=lambda f: f["predicted_utilization_pct"])
             self.best_var.set(f"Quietest slot: {best['time_slot']} ({best['predicted_utilization_pct']:.0f}% predicted load)")
-        fill_tree(self.tree, [(r["time_slot"], r["room_code"], r["full_name"], r["purpose"]) for r in todays])
+        rows = [(r["time_slot"], r["room_code"], r["full_name"], r["purpose"]) for r in todays]
+        rows += [(c["time_slot"], c["room_code"], c["instructor"] or "Instructor",
+                  f"Class: {c['course_code']}-{c['section']} {c['title']}") for c in classes.values()]
+        fill_tree(self.tree, sorted(rows, key=lambda r: (r[0], r[1])))
         name = (user.get("full_name") or "").split(" (")[0]
         self.heading.configure(text=f"{greeting()}, {name.split(' ')[0]}" if name else "Dashboard")
 
@@ -658,7 +668,7 @@ class SearchPage(Page):
 
 class TimetablePage(Page):
     title = "Timetable"
-    subtitle = "Click a free cell to book it, or a booked cell to view or cancel it."
+    subtitle = "Classes come from Blackboard. Click a free cell to book it for study, or a booked cell to view or cancel it."
 
     ROW_H = 58
     HEAD_H = 40
@@ -711,7 +721,7 @@ class TimetablePage(Page):
         ttk.Label(form, text="New reservation", style="CardTitle.TLabel").pack(anchor=tk.W, pady=(0, 10))
         self.fac_var = tk.StringVar()
         self.slot_var = tk.StringVar()
-        self.purpose_var = tk.StringVar(value="CSC 305 Software Engineering Lab Session")
+        self.purpose_var = tk.StringVar(value="Group study session")
         ttk.Label(form, text="Facility", style="Field.TLabel").pack(anchor=tk.W)
         self.fac_combo = ttk.Combobox(form, textvariable=self.fac_var, state="readonly")
         self.fac_combo.pack(fill=tk.X, pady=(2, 10))
@@ -735,10 +745,12 @@ class TimetablePage(Page):
         ttk.Label(detail, textvariable=self.detail_var, style="Card.TLabel", wraplength=280, justify=tk.LEFT).pack(anchor=tk.W, fill=tk.X)
         self.cancel_btn = ttk.Button(detail, text="Cancel booking", style="Danger.TButton", command=self.cancel_selected)
         self.selected_booking: Optional[Dict[str, Any]] = None
+        self.selected_class: Optional[Dict[str, Any]] = None
 
         self.facilities: List[Dict[str, Any]] = []
         self.slots: List[str] = []
         self.cells: Dict[Tuple[int, str], Dict[str, Any]] = {}
+        self.classes: Dict[Tuple[int, str], Dict[str, Any]] = {}
         self.hover_key: Optional[Tuple[int, str]] = None
         app.on_theme_change(self.draw)
 
@@ -770,10 +782,13 @@ class TimetablePage(Page):
             self.slot_var.set(self.slots[1] if len(self.slots) > 1 else self.slots[0])
         d = self._date()
         self.cells = {}
+        self.classes = {}
         if d is None:
             self.day_var.set("Invalid date")
         else:
-            self.day_var.set(d.strftime("%A, %d %B %Y"))
+            self.classes = app.classes_on(d)
+            note = app.term_note(d)
+            self.day_var.set(d.strftime("%A, %d %B %Y") + (f"   ·   {note}" if note else ""))
             rows = app.query(
                 """SELECT b.booking_id, b.facility_id, b.user_id, b.time_slot, b.purpose, b.booking_date,
                           u.full_name, u.role, f.room_code, f.facility_name
@@ -823,11 +838,17 @@ class TimetablePage(Page):
                 y1 = y + self.ROW_H - 5
                 key = (fac["facility_id"], slot)
                 b = self.cells.get(key)
+                lesson = self.classes.get(key)
                 hovered = key == self.hover_key
                 selected = self.selected_booking is not None and b is not None and b["booking_id"] == self.selected_booking["booking_id"]
-                if b is None:
+                if lesson is not None and b is None:
+                    sc = self.selected_class
+                    selected = sc is not None and (sc["facility_id"], sc["time_slot"]) == key
+                    fill, fg = p["grid_class"], p["grid_class_text"]
+                    line1, line2 = f"{lesson['course_code']}-{lesson['section']}", lesson["title"]
+                elif b is None:
                     fill, fg = p["grid_free"], p["grid_free_text"]
-                    line1, line2 = "Available", ("+ Book" if hovered else "")
+                    line1, line2 = "Free", ("+ Book for study" if hovered else "for study")
                 elif b["user_id"] == me:
                     fill, fg = p["grid_mine"], p["grid_mine_text"]
                     line1, line2 = "You", b["purpose"]
@@ -849,10 +870,11 @@ class TimetablePage(Page):
         # legend
         ly = self.HEAD_H + len(self.facilities) * self.ROW_H + 24
         lx = 16
-        for label, fill in (("Available", p["grid_free"]), ("Booked", p["grid_booked"]), ("Your booking", p["grid_mine"])):
+        for label, fill in (("Free for study", p["grid_free"]), ("Class (Blackboard)", p["grid_class"]),
+                            ("Booked", p["grid_booked"]), ("Your booking", p["grid_mine"])):
             self._round_rect(lx, ly - 7, lx + 14, ly + 7, 3, fill=fill, outline=p["border"])
             c.create_text(lx + 20, ly, text=label, anchor="w", fill=p["muted"], font=f["small"])
-            lx += 130
+            lx += 150
         c.configure(scrollregion=(0, 0, w, total_h))
 
     def _round_rect(self, x0: float, y0: float, x1: float, y1: float, r: float, **kw: Any) -> int:
@@ -896,7 +918,11 @@ class TimetablePage(Page):
             return
         fac_id, slot = key
         booking = self.cells.get(key)
-        if booking is None:
+        lesson = self.classes.get(key)
+        if booking is None and lesson is not None:
+            self._select_booking(None)
+            self._select_class(lesson)
+        elif booking is None:
             self.select_facility(fac_id)
             self.slot_var.set(slot)
             self._select_booking(None)
@@ -911,8 +937,21 @@ class TimetablePage(Page):
             if fac["facility_id"] == fac_id:
                 self.fac_var.set(self.app.facility_label(fac))
 
+    def _select_class(self, lesson: Dict[str, Any]) -> None:
+        self.selected_class = lesson
+        self.detail_var.set(
+            f"{lesson['course_code']} · section {lesson['section']}\n"
+            f"{lesson['title']} ({lesson['kind']})\n"
+            f"{lesson['room_code']} · {lesson['time_slot']}\n\n"
+            f"Instructor: {lesson['instructor'] or 'to be announced'}\n"
+            f"Students: {lesson['enrolled']}\n"
+            f"{lesson['term_name']} (from Blackboard)\n\n"
+            "This slot is taught every week, so it can't be booked. Pick a green cell to book the room for study."
+        )
+
     def _select_booking(self, booking: Optional[Dict[str, Any]]) -> None:
         self.selected_booking = booking
+        self.selected_class = None
         if booking is None:
             self.detail_var.set("Click a booked cell in the grid to see its details.")
             self.cancel_btn.pack_forget()
@@ -945,7 +984,8 @@ class TimetablePage(Page):
         if ok:
             app.toast(msg, "success")
         else:
-            messagebox.showerror("Double booking prevented", msg, parent=app.root)
+            title = "Class in session" if msg.startswith("CLASS IN SESSION") else "Double booking prevented"
+            messagebox.showerror(title, msg, parent=app.root)
 
     def cancel_selected(self) -> None:
         if self.selected_booking:
@@ -1209,6 +1249,8 @@ class ResourceOptimizerApp:
         self.root = root
         self.db = db
         self.nl2sql = nl2sql or NL2SQLEngine(db)
+        self.academics = AcademicService(db)
+        self.academics.ensure_terms()
         self.ml = ml or HardwareAndMLEngine(db)
         self.settings = settings if settings is not None else load_settings()
         self.palette: Dict[str, str] = PALETTES.get(self.settings.get("theme", "light"), LIGHT)
@@ -1390,6 +1432,10 @@ class ResourceOptimizerApp:
         db_name = os.path.basename(getattr(self.db, "db_path", "") or "") or "in-memory"
         ttk.Label(status, text=ICONS["dot"] + " Database connected", style="StatusOk.TLabel").pack(side=tk.LEFT)
         ttk.Label(status, text=f"   ·   {db_name}   ·   double-booking protection on", style="Status.TLabel").pack(side=tk.LEFT)
+        today = datetime.date.today()
+        term = self.academics.term_for_date(today)
+        ttk.Label(status, text=f"   ·   {term['name'] if term else 'Between terms'}   ·   Blackboard courses",
+                  style="Status.TLabel").pack(side=tk.LEFT)
         self.clock_var = tk.StringVar(master=root)
         ttk.Label(status, textvariable=self.clock_var, style="Status.TLabel").pack(side=tk.RIGHT)
 
@@ -1438,6 +1484,9 @@ class ResourceOptimizerApp:
         self.add_page("dashboard", "Dashboard", ICONS["dashboard"], lambda m: DashboardPage(m, self))
         self.add_page("search", "AI Search", ICONS["search"], lambda m: SearchPage(m, self))
         self.add_page("timetable", "Timetable", ICONS["timetable"], lambda m: TimetablePage(m, self))
+        from .courses_gui import CoursesPage  # imported here: courses_gui imports this module
+
+        self.add_page("courses", "Courses & Terms", ICONS["courses"], lambda m: CoursesPage(m, self))
         self.add_page("bookings", "Bookings", ICONS["bookings"], lambda m: BookingsPage(m, self))
         self.add_page("matcher", "Hardware Matcher", ICONS["matcher"], lambda m: MatcherPage(m, self))
         self.add_page("forecast", "Forecast", ICONS["forecast"], lambda m: ForecastPage(m, self))
@@ -1560,6 +1609,15 @@ class ResourceOptimizerApp:
     @staticmethod
     def facility_label(f: Dict[str, Any]) -> str:
         return f"{f['facility_id']}: {f['room_code']} - {f['facility_name']}"
+
+    def classes_on(self, day: datetime.date) -> Dict[Tuple[int, str], Dict[str, Any]]:
+        """Blackboard class meetings on ``day``, keyed by (facility_id, slot)."""
+        return self.academics.classes_on(day)
+
+    def term_note(self, day: datetime.date) -> str:
+        from .academics import describe_day
+
+        return describe_day(self.academics.term_for_date(day), day)
 
     def time_slots(self) -> List[str]:
         getter = getattr(self.db, "get_time_slots", None)

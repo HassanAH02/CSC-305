@@ -70,6 +70,50 @@ CREATE TABLE IF NOT EXISTS bookings (
     FOREIGN KEY (user_id) REFERENCES users(user_id)
 ) ENGINE=InnoDB;
 
+-- Academic calendar: two terms a year, courses imported from Blackboard Learn
+CREATE TABLE IF NOT EXISTS terms (
+    term_id INT AUTO_INCREMENT PRIMARY KEY,
+    code VARCHAR(16) NOT NULL UNIQUE,            -- e.g. 2026-1
+    name VARCHAR(80) NOT NULL,
+    academic_year VARCHAR(16) NOT NULL,
+    term_number TINYINT NOT NULL CHECK (term_number IN (1, 2)),
+    start_date DATE NOT NULL,
+    end_date DATE NOT NULL,
+    bb_term_id VARCHAR(64) NULL,
+    CHECK (start_date < end_date)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS courses (
+    course_id INT AUTO_INCREMENT PRIMARY KEY,
+    term_id INT NOT NULL,
+    course_code VARCHAR(16) NOT NULL,
+    section VARCHAR(8) NOT NULL,
+    title VARCHAR(160) NOT NULL,
+    department VARCHAR(80) NOT NULL DEFAULT '',
+    instructor VARCHAR(160) NOT NULL DEFAULT '',
+    enrolled INT NOT NULL DEFAULT 0,
+    kind ENUM('Lecture', 'Lab', 'Seminar') NOT NULL DEFAULT 'Lecture',
+    meetings_per_week TINYINT NOT NULL DEFAULT 2,
+    needs VARCHAR(16) NOT NULL DEFAULT '',
+    bb_course_id VARCHAR(64) NULL,
+    source VARCHAR(32) NOT NULL DEFAULT 'Blackboard',
+    UNIQUE KEY uq_course_section (term_id, course_code, section),
+    FOREIGN KEY (term_id) REFERENCES terms(term_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS course_meetings (
+    meeting_id INT AUTO_INCREMENT PRIMARY KEY,
+    course_id INT NOT NULL,
+    term_id INT NOT NULL,
+    facility_id INT NOT NULL,
+    weekday TINYINT NOT NULL CHECK (weekday BETWEEN 0 AND 6),   -- 0 = Monday
+    time_slot VARCHAR(32) NOT NULL,
+    UNIQUE KEY uq_room_week_slot (term_id, facility_id, weekday, time_slot),
+    FOREIGN KEY (course_id) REFERENCES courses(course_id) ON DELETE CASCADE,
+    FOREIGN KEY (term_id) REFERENCES terms(term_id) ON DELETE CASCADE,
+    FOREIGN KEY (facility_id) REFERENCES facilities(facility_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS audit_logs (
     log_id INT AUTO_INCREMENT PRIMARY KEY,
     event_type VARCHAR(32) NOT NULL,
@@ -206,6 +250,48 @@ class ResourceDatabase:
                 ON bookings(facility_id, booking_date, time_slot)
                 WHERE status = 'Confirmed';
 
+                -- Academic calendar (two terms a year) and the course timetable
+                -- imported from Blackboard Learn. See app/academics.py.
+                CREATE TABLE IF NOT EXISTS terms (
+                    term_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    code TEXT NOT NULL UNIQUE,
+                    name TEXT NOT NULL,
+                    academic_year TEXT NOT NULL,
+                    term_number INTEGER NOT NULL CHECK(term_number IN (1, 2)),
+                    start_date TEXT NOT NULL,
+                    end_date TEXT NOT NULL,
+                    bb_term_id TEXT,
+                    CHECK (start_date < end_date)
+                );
+
+                CREATE TABLE IF NOT EXISTS courses (
+                    course_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    term_id INTEGER NOT NULL REFERENCES terms(term_id) ON DELETE CASCADE,
+                    course_code TEXT NOT NULL,
+                    section TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    department TEXT NOT NULL DEFAULT '',
+                    instructor TEXT NOT NULL DEFAULT '',
+                    enrolled INTEGER NOT NULL DEFAULT 0,
+                    kind TEXT NOT NULL DEFAULT 'Lecture' CHECK(kind IN ('Lecture', 'Lab', 'Seminar')),
+                    meetings_per_week INTEGER NOT NULL DEFAULT 2,
+                    needs TEXT NOT NULL DEFAULT '',
+                    bb_course_id TEXT,
+                    source TEXT NOT NULL DEFAULT 'Blackboard',
+                    UNIQUE (term_id, course_code, section)
+                );
+
+                CREATE TABLE IF NOT EXISTS course_meetings (
+                    meeting_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    course_id INTEGER NOT NULL REFERENCES courses(course_id) ON DELETE CASCADE,
+                    term_id INTEGER NOT NULL REFERENCES terms(term_id) ON DELETE CASCADE,
+                    facility_id INTEGER NOT NULL REFERENCES facilities(facility_id) ON DELETE CASCADE,
+                    weekday INTEGER NOT NULL CHECK(weekday BETWEEN 0 AND 6),
+                    time_slot TEXT NOT NULL,
+                    -- a room holds at most one class per weekday and slot in a term
+                    UNIQUE (term_id, facility_id, weekday, time_slot)
+                );
+
                 CREATE TABLE IF NOT EXISTS audit_logs (
                     log_id INTEGER PRIMARY KEY AUTOINCREMENT,
                     event_type TEXT NOT NULL,
@@ -293,7 +379,11 @@ class ResourceDatabase:
             if self.conn.execute("SELECT COUNT(*) FROM facilities").fetchone()[0] > 0:
                 return False
             self._seed_initial_data(force=True)
-            return True
+        # Sample Blackboard courses for both terms, scheduled into the new rooms.
+        from .academics import AcademicService
+
+        AcademicService(self).load_sample_courses()
+        return True
 
     def _seed_initial_data(self, force: bool = False) -> None:
         with self._lock:
@@ -486,6 +576,15 @@ class ResourceDatabase:
                     (facility_id, booking_date, time_slot),
                 )
                 conflict = cur.fetchone()
+                lesson = None if conflict else self._class_in_session(cur, facility_id, booking_date, time_slot)
+                if lesson:
+                    cur.execute("ROLLBACK")
+                    return (
+                        False,
+                        f"CLASS IN SESSION: {lesson['room_code']} hosts {lesson['course_code']} "
+                        f"{lesson['title']} (section {lesson['section']}) every {lesson['day_name']} at {time_slot} "
+                        f"during {lesson['term_name']}. Pick a free slot to book it for study.",
+                    )
                 if conflict:
                     cur.execute("ROLLBACK")
                     return (
@@ -526,6 +625,33 @@ class ResourceDatabase:
         if not slot or not slot["is_active"]:
             return f"'{time_slot}' is not an open booking slot."
         return None
+
+    @staticmethod
+    def _class_in_session(cur: sqlite3.Cursor, facility_id: int, booking_date: str, time_slot: str) -> Optional[Dict[str, Any]]:
+        """The course meeting that occupies this room, date and slot, if any.
+
+        Classes repeat weekly on their weekday between the term's start and end dates.
+        """
+        try:
+            day = datetime.date.fromisoformat(booking_date)
+        except (TypeError, ValueError):
+            return None
+        row = cur.execute(
+            """
+            SELECT c.course_code, c.title, c.section, c.instructor, t.name AS term_name, f.room_code
+            FROM course_meetings m
+            JOIN courses c ON c.course_id = m.course_id
+            JOIN terms t ON t.term_id = m.term_id
+            JOIN facilities f ON f.facility_id = m.facility_id
+            WHERE m.facility_id = ? AND m.weekday = ? AND m.time_slot = ?
+              AND t.start_date <= ? AND t.end_date >= ?
+            LIMIT 1
+            """,
+            (facility_id, day.weekday(), time_slot, day.isoformat(), day.isoformat()),
+        ).fetchone()
+        if row is None:
+            return None
+        return dict(row, day_name=day.strftime("%A"))
 
     def cancel_booking(self, booking_id: int, requesting_user_id: int, requesting_role: str) -> Tuple[bool, str]:
         """Cancels an active reservation while enforcing Role-Based Access Control (RBAC)."""

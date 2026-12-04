@@ -61,7 +61,27 @@ def run_automated_verification_suite() -> bool:
         f"(Score: {matches[0]['match_score']}/100) | Optimal Study Slots = {', '.join(optimal_slots)}"
     )
 
+    # Test 6: Blackboard import, two-term calendar and class-aware booking
+    from .academics import AcademicService
+
+    academics = AcademicService(db)
+    sync = academics.load_sample_courses()
+    terms = academics.list_terms()
+    assert len(terms) == 2 and len(sync.courses_by_term) == 2, "Expected two terms with Blackboard courses"
+    for term in terms:
+        usage = academics.room_usage(term["term_id"])
+        assert all(u["class_slots"] > 0 and u["study_slots"] > 0 for u in usage), "Every room needs classes and study time"
+    lesson_day = datetime.date.fromisoformat(terms[0]["start_date"])
+    classes = academics.classes_on(lesson_day)
+    (fac_id, slot), lesson = next(iter(classes.items()))
+    ok6, msg6 = db.create_booking(fac_id, 5, lesson_day.isoformat(), slot, "Study")
+    assert not ok6 and "CLASS IN SESSION" in msg6, "A study booking on a class must be refused"
+    print(
+        f"[PASS] Test 6 (Blackboard & Two-Term Timetable): {sum(len(v) for v in sync.courses_by_term.values())} "
+        f"sections in {len(terms)} terms; booking over {lesson['course_code']} refused."
+    )
+
     print("-" * 78)
-    print("ALL 5 VERIFICATION SUITES PASSED (100% PASS RATE | 0 DOUBLE-BOOKINGS)")
+    print("ALL 6 VERIFICATION SUITES PASSED (100% PASS RATE | 0 DOUBLE-BOOKINGS)")
     print("=" * 78)
     return True

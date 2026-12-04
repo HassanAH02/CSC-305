@@ -23,14 +23,14 @@ A desktop app for booking university labs and study rooms: plain-English search 
 
 ```
 python -m app                  # open the desktop app (Windows, macOS, Linux)
-python -m app --self-test      # headless 5-suite check
+python -m app --self-test      # headless 6-suite check
 python -m app --db my.db       # use a specific database file
 python -m pytest               # full test suite (pip install -e ".[dev]" first)
 ```
 
 After `pip install -e .` the app is also available as `smart-university-optimizer`. By default the database lives in `~/.smart_university_optimizer/optimizer.db` (override with `--db` or the `SURO_DB_PATH` environment variable). On Linux, `python3-tk` must be installed.
 
-The desktop app has a light and a dark theme (toggle in the header or with Ctrl+D, Cmd+D on macOS), sidebar navigation (Ctrl+1 to Ctrl+8), a clickable room-by-slot timetable, CSV export for bookings, search results and the audit log, and remembers your theme, window size and last page.
+The desktop app has a light and a dark theme (toggle in the header or with Ctrl+D, Cmd+D on macOS), sidebar navigation (Ctrl+1 to Ctrl+9), a clickable room-by-slot timetable, CSV export for bookings, courses, search results and the audit log, and remembers your theme, window size and last page.
 
 ### Accounts and administration
 
@@ -43,6 +43,19 @@ The app now opens on a sign-in screen. On first launch it asks you to create the
 * **Time slots**: add, edit, close or delete daily booking periods. Overlapping slots are rejected, and slots that already have bookings can be closed but not changed.
 * Every sign-in and admin change is written to the audit log. Permission checks run in `app/accounts.py`, so they hold even outside the GUI.
 * Databases from the earlier demo version are upgraded automatically; the first-run screen then lets you claim an existing username as administrator.
+
+### Blackboard courses and the two-term calendar
+
+The university year has two terms, **First Semester** (late August to early January) and **Second Semester** (mid January to the end of May). Classes run Sunday to Thursday.
+
+* **Courses & Terms** page (everyone): switch between the two terms, search every course section with its instructor, class size, room and meeting times, and see any room's week, with class slots and the slots that stay open for study. Double-click a *Study* cell to book it on the timetable.
+* **Blackboard Learn connector** (`app/blackboard.py`): imports the terms, courses, instructors and class sizes through the Blackboard Learn REST API (OAuth 2 client credentials, paged `/learn/api/public/v3/courses`, `/v1/terms` and `/v1/courses/{id}/users`). Administrators press **Sync with Blackboard**, pick *Live Blackboard Learn server* and enter the address (`https://…`), the REST application key and the secret. The address and key are remembered; the secret is never saved (it can also come from `BLACKBOARD_APP_SECRET`). The Blackboard admin must register the application key on the server and give its integration user read access to courses, terms and memberships.
+* Without a server the same connector reads a built-in **sample catalogue** of CCSIT courses for both terms (CS, CSC, ARTI, CIS, CE, NET, CYS, MATH), which is also loaded with the first-run sample data.
+* **Every room gets courses.** After each sync the scheduler places every section in a room that fits it (GPU courses in AI labs, hardware courses in the workshop, seminars in study rooms, enough seats), makes sure each open room teaches at least one course, never gives an instructor two classes at once, and keeps at least 40% of each lab's week and 80% of each study room's week **free for study bookings**. Existing study bookings keep their slots. **Rebuild schedule** re-runs it for the selected term and **Term dates** changes a term's dates.
+* The **Timetable** shows classes in purple with the course code, and the term and week for the chosen day. A booking on a class slot is refused ("Class in session"); every green cell can be booked for study. Outside the two terms all rooms are open for study.
+* The Dashboard counts today's classes and lists them in today's schedule.
+
+![Courses & Terms](docs/screenshots/courses_terms.png)
 
 ### Campus map
 
@@ -70,6 +83,7 @@ The floor plans are a schematic drawn after the web map (`app/campus_plan.py`); 
 | `app/nl2sql.py` | Natural language to parameterized SQL, with guardrails |
 | `app/matcher.py` | Hardware matcher and peak-utilization forecaster |
 | `app/accounts.py`, `app/security.py` | Sign-in, password hashing, roles, and admin management of rooms, users and time slots |
+| `app/academics.py`, `app/blackboard.py`, `app/courses_gui.py` | Two-term calendar, course timetable scheduler, Blackboard Learn connector and the Courses & Terms page |
 | `app/campus_map.py`, `app/campus_plan.py` | Campus Map page and the floor plans, search and routing behind it |
 | `app/admin_gui.py` | Sign-in / first-run screen and the admin pages |
 | `app/gui.py` | Desktop GUI: sidebar app with dashboard, visual timetable, bookings, AI search, matcher, forecast and audit log; dark/light theme |
