@@ -1,0 +1,176 @@
+{
+  "summary": {
+    "rows_loaded": 8143,
+    "rows_after_cleaning": 8143,
+    "rows_removed": 0,
+    "validation": {
+      "n_rows": 8143,
+      "n_columns": 7,
+      "missing_columns": [],
+      "missing_values": {
+        "Temperature": 0,
+        "Humidity": 0,
+        "Light": 0,
+        "CO2": 0,
+        "HumidityRatio": 0
+      },
+      "out_of_range": {
+        "Temperature": 0,
+        "Humidity": 0,
+        "Light": 0,
+        "CO2": 0,
+        "HumidityRatio": 0
+      },
+      "duplicate_timestamps": 0,
+      "unparseable_timestamps": 0,
+      "non_numeric": {},
+      "invalid_target_values": 0,
+      "errors": [],
+      "warnings": [],
+      "is_valid": true
+    },
+    "time_span": [
+      "2015-02-04 17:51:00",
+      "2015-02-10 09:33:00"
+    ],
+    "class_counts": {
+      "0": 6414,
+      "1": 1729
+    },
+    "occupied_share": 0.2123
+  },
+  "exploration": {
+    "n_rows": 8143,
+    "start": "2015-02-04 17:51:00",
+    "end": "2015-02-10 09:33:00",
+    "describe": {
+      "Temperature": {
+        "count": 8143.0,
+        "mean": 20.619,
+        "std": 1.017,
+        "min": 19.0,
+        "25%": 19.7,
+        "50%": 20.39,
+        "75%": 21.39,
+        "max": 23.18
+      },
+      "Humidity": {
+        "count": 8143.0,
+        "mean": 25.732,
+        "std": 5.531,
+        "min": 16.745,
+        "25%": 20.2,
+        "50%": 26.222,
+        "75%": 30.533,
+        "max": 39.118
+      },
+      "Light": {
+        "count": 8143.0,
+        "mean": 119.519,
+        "std": 194.756,
+        "min": 0.0,
+        "25%": 0.0,
+        "50%": 0.0,
+        "75%": 256.375,
+        "max": 1546.333
+      },
+      "CO2": {
+        "count": 8143.0,
+        "mean": 606.546,
+        "std": 314.321,
+        "min": 412.75,
+        "25%": 439.0,
+        "50%": 453.5,
+        "75%": 638.833,
+        "max": 2028.5
+      },
+      "HumidityRatio": {
+        "count": 8143.0,
+        "mean": 0.004,
+        "std": 0.001,
+        "min": 0.003,
+        "25%": 0.003,
+        "50%": 0.004,
+        "75%": 0.004,
+        "max": 0.006
+      }
+    },
+    "correlation": {
+      "Temperature": {
+        "Temperature": 1.0,
+        "Humidity": -0.142,
+        "Light": 0.65,
+        "CO2": 0.56,
+        "HumidityRatio": 0.152,
+        "Occupancy": 0.538
+      },
+      "Humidity": {
+        "Temperature": -0.142,
+        "Humidity": 1.0,
+        "Light": 0.038,
+        "CO2": 0.439,
+        "HumidityRatio": 0.955,
+        "Occupancy": 0.133
+      },
+      "Light": {
+        "Temperature": 0.65,
+        "Humidity": 0.038,
+        "Light": 1.0,
+        "CO2": 0.664,
+        "HumidityRatio": 0.23,
+        "Occupancy": 0.907
+      },
+      "CO2": {
+        "Temperature": 0.56,
+        "Humidity": 0.439,
+        "Light": 0.664,
+        "CO2": 1.0,
+        "HumidityRatio": 0.627,
+        "Occupancy": 0.712
+      },
+      "HumidityRatio": {
+        "Temperature": 0.152,
+        "Humidity": 0.955,
+        "Light": 0.23,
+        "CO2": 0.627,
+        "HumidityRatio": 1.0,
+        "Occupancy": 0.3
+      },
+      "Occupancy": {
+        "Temperature": 0.538,
+        "Humidity": 0.133,
+        "Light": 0.907,
+        "CO2": 0.712,
+        "HumidityRatio": 0.3,
+        "Occupancy": 1.0
+      }
+    },
+    "class_counts": {
+      "0": 6414,
+      "1": 1729
+    },
+    "occupied_share": 0.2123,
+    "mean_by_class": {
+      "Temperature": {
+        "0": 20.33,
+        "1": 21.67
+      },
+      "Humidity": {
+        "0": 25.35,
+        "1": 27.15
+      },
+      "Light": {
+        "0": 27.78,
+        "1": 459.85
+      },
+      "CO2": {
+        "0": 490.32,
+        "1": 1037.7
+      },
+      "HumidityRatio": {
+        "0": 0.0,
+        "1": 0.0
+      }
+    }
+  }
+}

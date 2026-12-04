@@ -17,6 +17,31 @@ This lab teaching Python programming in the context of AI development — data h
 | [lab02](./lab02) | Python 2 & Your First Module | 2 |
 | [lab03](lab03.ipynb) | Environments, Project Structure & Reliable | 3 |
 
+## ARTI 303 Final Project: Smart Campus Occupancy Intelligence
+
+**Start here for the ARTI 303 final project: [`arti303_project/`](./arti303_project).**
+
+An AI application (Sustainability topic) that detects whether a room is really in use from environmental sensors
+(UCI Occupancy Detection dataset, CC BY 4.0), with a Streamlit app, and joins the result with the CSC 305 booking
+system below to find ghost bookings and wasted energy.
+
+| Deliverable | Link |
+|---|---|
+| Source code, `app.py`, modules, `requirements.txt`, config example, sample data, tests | [`arti303_project/`](./arti303_project) · [README and run steps](./arti303_project/README.md) |
+| Project report (PDF) | [`arti303_project/docs/ARTI303_Project_Report.pdf`](./arti303_project/docs/ARTI303_Project_Report.pdf) |
+| AI usage report | [`arti303_project/docs/AI_Usage_Report.md`](./arti303_project/docs/AI_Usage_Report.md) |
+| Presentation (PPTX) | [`arti303_project/docs/ARTI303_Presentation.pptx`](./arti303_project/docs/ARTI303_Presentation.pptx) |
+
+```
+cd arti303_project
+pip install -r requirements.txt
+python scripts/run_pipeline.py     # data workflow + training + evaluation
+streamlit run app.py               # Streamlit app
+pytest                             # tests
+```
+
+Team (Group 5MA2, Team 6): Hassan Adnan ALHashim, Anas Almaghshi, Mishary Al-Khalb, Hilan Alajmi, Turki Al Sugair, Salman Al Safwan.
+
 ## Smart University Resource Optimizer (CSC 305, Group 5MA2 Team 6)
 
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/HassanAH02/CSC-305?quickstart=1)

@@ -1,0 +1,214 @@
+{
+  "selected_model": "Random Forest",
+  "features": [
+    "Temperature",
+    "Humidity",
+    "Light",
+    "CO2",
+    "HumidityRatio",
+    "CO2_roll_mean",
+    "CO2_diff",
+    "Light_roll_mean",
+    "Light_diff",
+    "Temperature_roll_mean",
+    "Temperature_diff",
+    "Humidity_roll_mean",
+    "Humidity_diff",
+    "CO2_slope",
+    "hour_sin",
+    "hour_cos",
+    "is_weekend"
+  ],
+  "cv": {
+    "accuracy": 0.9864,
+    "precision": 0.935,
+    "recall": 0.9969,
+    "f1": 0.9649,
+    "roc_auc": 0.9993,
+    "f1_fold_std": 0.0603
+  },
+  "test": {
+    "test_door_closed": {
+      "metrics": {
+        "accuracy": 0.9553,
+        "precision": 0.942,
+        "recall": 0.9352,
+        "f1": 0.9386,
+        "roc_auc": 0.9853
+      },
+      "confusion_matrix": [
+        [
+          1637,
+          56
+        ],
+        [
+          63,
+          909
+        ]
+      ],
+      "n": 2665
+    },
+    "test_door_open": {
+      "metrics": {
+        "accuracy": 0.9835,
+        "precision": 0.9659,
+        "recall": 0.9551,
+        "f1": 0.9605,
+        "roc_auc": 0.9975
+      },
+      "confusion_matrix": [
+        [
+          7634,
+          69
+        ],
+        [
+          92,
+          1957
+        ]
+      ],
+      "n": 9752
+    }
+  },
+  "comparison": [
+    {
+      "model": "Majority-class baseline",
+      "key": "baseline",
+      "cv_accuracy": 0.8128,
+      "cv_precision": 0.0,
+      "cv_recall": 0.0,
+      "cv_f1": 0.0,
+      "cv_roc_auc": 0.5,
+      "test_door_closed_accuracy": 0.6353,
+      "test_door_closed_precision": 0.0,
+      "test_door_closed_recall": 0.0,
+      "test_door_closed_f1": 0.0,
+      "test_door_closed_roc_auc": 0.5,
+      "test_door_open_accuracy": 0.7899,
+      "test_door_open_precision": 0.0,
+      "test_door_open_recall": 0.0,
+      "test_door_open_f1": 0.0,
+      "test_door_open_roc_auc": 0.5
+    },
+    {
+      "model": "Logistic Regression",
+      "key": "logistic_regression",
+      "cv_accuracy": 0.9586,
+      "cv_precision": 0.9516,
+      "cv_recall": 0.8205,
+      "cv_f1": 0.8812,
+      "cv_roc_auc": 0.9925,
+      "test_door_closed_accuracy": 0.9782,
+      "test_door_closed_precision": 0.9454,
+      "test_door_closed_recall": 0.9979,
+      "test_door_closed_f1": 0.971,
+      "test_door_closed_roc_auc": 0.9915,
+      "test_door_open_accuracy": 0.9914,
+      "test_door_open_precision": 0.9659,
+      "test_door_open_recall": 0.9941,
+      "test_door_open_f1": 0.9798,
+      "test_door_open_roc_auc": 0.9964
+    },
+    {
+      "model": "Random Forest",
+      "key": "random_forest",
+      "cv_accuracy": 0.9864,
+      "cv_precision": 0.935,
+      "cv_recall": 0.9969,
+      "cv_f1": 0.9649,
+      "cv_roc_auc": 0.9993,
+      "test_door_closed_accuracy": 0.9553,
+      "test_door_closed_precision": 0.942,
+      "test_door_closed_recall": 0.9352,
+      "test_door_closed_f1": 0.9386,
+      "test_door_closed_roc_auc": 0.9853,
+      "test_door_open_accuracy": 0.9835,
+      "test_door_open_precision": 0.9659,
+      "test_door_open_recall": 0.9551,
+      "test_door_open_f1": 0.9605,
+      "test_door_open_roc_auc": 0.9975
+    },
+    {
+      "model": "Gradient Boosting",
+      "key": "gradient_boosting",
+      "cv_accuracy": 0.981,
+      "cv_precision": 0.9847,
+      "cv_recall": 0.9126,
+      "cv_f1": 0.9473,
+      "cv_roc_auc": 0.997,
+      "test_door_closed_accuracy": 0.9411,
+      "test_door_closed_precision": 0.9473,
+      "test_door_closed_recall": 0.8879,
+      "test_door_closed_f1": 0.9166,
+      "test_door_closed_roc_auc": 0.9894,
+      "test_door_open_accuracy": 0.9667,
+      "test_door_open_precision": 0.9794,
+      "test_door_open_recall": 0.8594,
+      "test_door_open_f1": 0.9155,
+      "test_door_open_roc_auc": 0.9975
+    }
+  ],
+  "ablation_no_light": [
+    {
+      "model": "Random Forest (no light sensor)",
+      "key": "random_forest",
+      "cv_accuracy": 0.9596,
+      "cv_precision": 0.8285,
+      "cv_recall": 0.989,
+      "cv_f1": 0.9017,
+      "cv_roc_auc": 0.9944,
+      "test_door_closed_accuracy": 0.9565,
+      "test_door_closed_precision": 0.9394,
+      "test_door_closed_recall": 0.9414,
+      "test_door_closed_f1": 0.9404,
+      "test_door_closed_roc_auc": 0.9789,
+      "test_door_open_accuracy": 0.7387,
+      "test_door_open_precision": 0.4435,
+      "test_door_open_recall": 0.9551,
+      "test_door_open_f1": 0.6057,
+      "test_door_open_roc_auc": 0.926
+    }
+  ],
+  "feature_importance": [
+    {
+      "feature": "Light",
+      "importance": 0.35689346721291965
+    },
+    {
+      "feature": "Light_roll_mean",
+      "importance": 0.1943344338738732
+    },
+    {
+      "feature": "CO2",
+      "importance": 0.14212351095188155
+    },
+    {
+      "feature": "CO2_roll_mean",
+      "importance": 0.10801830867667359
+    },
+    {
+      "feature": "hour_cos",
+      "importance": 0.0598004542743718
+    },
+    {
+      "feature": "Temperature",
+      "importance": 0.048647081772756555
+    },
+    {
+      "feature": "Temperature_roll_mean",
+      "importance": 0.024193861690990585
+    },
+    {
+      "feature": "is_weekend",
+      "importance": 0.02106295610506443
+    },
+    {
+      "feature": "CO2_slope",
+      "importance": 0.017463672711052113
+    },
+    {
+      "feature": "hour_sin",
+      "importance": 0.00802034601427441
+    }
+  ],
+  "runtime_seconds": 26.0
+}
