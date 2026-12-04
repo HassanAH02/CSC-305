@@ -1,0 +1,42 @@
+{
+  // Runs the Smart University Resource Optimizer in GitHub Codespaces.
+  // The Tkinter window is shown on a lightweight Linux desktop that you
+  // open in the browser through the forwarded "Desktop (app)" port (noVNC).
+  "name": "Smart University Resource Optimizer",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/desktop-lite:1": {
+      "password": "noPassword",
+      "webPort": "6080",
+      "vncPort": "5901"
+    }
+  },
+  "containerEnv": {
+    "VNC_RESOLUTION": "1440x900x24",
+    "SURO_CODESPACE": "1"
+  },
+  "forwardPorts": [6080],
+  "portsAttributes": {
+    "6080": {
+      "label": "Desktop (app)",
+      "onAutoForward": "openBrowser"
+    },
+    "5901": {
+      "label": "VNC (optional)",
+      "onAutoForward": "silent"
+    }
+  },
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "postStartCommand": "bash .devcontainer/start-app.sh",
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-python.python"]
+    },
+    "codespaces": {
+      "openFiles": [".devcontainer/README.md"]
+    }
+  },
+  "hostRequirements": {
+    "cpus": 2
+  }
+}

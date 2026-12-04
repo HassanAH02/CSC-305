@@ -19,6 +19,10 @@ This lab teaching Python programming in the context of AI development — data h
 
 ## Smart University Resource Optimizer (CSC 305, Group 5MA2 Team 6)
 
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/HassanAH02/CSC-305?quickstart=1)
+
+**Try it in your browser, no download:** click the badge above (or *Code > Codespaces > Create codespace*), wait for it to build, then open the **Desktop (app)** port (6080) from the *Ports* tab and click **Connect**. The app is already running there. Details in [.devcontainer/README.md](.devcontainer/README.md).
+
 A desktop app for booking university labs and study rooms: plain-English search (NL2SQL), conflict-free booking with role-based cancel rights, GPU/display hardware matching, peak-load forecasting and an SQL-trigger audit log. Python 3.10+, standard library only (Tkinter + SQLite).
 
 ```
