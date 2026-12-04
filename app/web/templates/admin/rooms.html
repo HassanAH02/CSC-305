@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% macro room_form(r, action) %}
+<form method="post" class="form-row">{{ m.csrf() }}<input type="hidden" name="action" value="{{ action }}">{% if r %}<input type="hidden" name="facility_id" value="{{ r.facility_id }}">{% endif %}
+  <div class="field"><label>{{ _("Room code") }}</label><input name="room_code" value="{{ r.room_code if r }}" placeholder="LAB-A103" required></div>
+  <div class="field"><label>{{ _("Name") }}</label><input name="facility_name" value="{{ r.facility_name if r }}" required></div>
+  <div class="field"><label>{{ _("Type") }}</label><select name="facility_type">{% for tp in types %}<option value="{{ tp }}" {{ 'selected' if r and r.facility_type == tp }}>{{ _(tp) }}</option>{% endfor %}</select></div>
+  <div class="field"><label>{{ _("Building") }}</label><input name="building" value="{{ r.building if r else 'CCSIT Building A' }}" required></div>
+  <div class="field"><label>{{ _("Seats") }}</label><input type="number" name="capacity" min="1" value="{{ r.capacity if r else 30 }}"></div>
+  <div class="field"><label>{{ _("GPU") }}</label><input name="gpu_model" value="{{ r.gpu_model if r else 'NVIDIA RTX 4070' }}"></div>
+  <div class="field"><label>{{ _("GPU memory (GB)") }}</label><input type="number" name="gpu_vram_gb" min="0" value="{{ r.gpu_vram_gb if r else 12 }}"></div>
+  <div class="field"><label>{{ _("Display panel") }}</label><select name="display_panel">{% for p in panels %}<option {{ 'selected' if r and r.display_panel == p }}>{{ p }}</option>{% endfor %}</select></div>
+  <div class="field"><label>{{ _("RAM (GB)") }}</label><input type="number" name="ram_gb" min="0" value="{{ r.ram_gb if r else 32 }}"></div>
+  <div class="field" style="grid-column:1/-1"><label>{{ _("Installed software") }}</label><input name="installed_software" value="{{ r.installed_software if r else 'Python, VS Code' }}"></div>
+  <div class="field"><button class="btn primary">{{ _("Save room") if r else _("Add room") }}</button>{% if r %} <a class="btn ghost" href="{{ url_for('admin.rooms') }}">{{ _("Cancel") }}</a>{% endif %}</div>
+</form>
+{% endmacro %}
+{% block content %}
+<div class="page-head"><div><h1>{{ _("Rooms") }}</h1><p>{{ _("{n} rooms", n=rows|length) }}</p></div></div>
+{% if edit %}<section class="card"><h2>{{ _("Edit {code}", code=edit.room_code) }}</h2>{{ room_form(edit, "update") }}</section>
+{% else %}<details class="card"><summary>{{ m.icon("plus") }} {{ _("Add a room") }}</summary><div style="margin-top:.8rem">{{ room_form(None, "create") }}</div></details>{% endif %}
+<div class="card flush" style="margin-top:1rem"><div class="toolbar" style="padding:1rem 1.25rem 0"><input type="search" data-filter="#rooms" placeholder="{{ _('Filter') }}" style="max-width:320px"></div>
+  <div class="table-wrap"><table id="rooms"><thead><tr><th>{{ _("Room") }}</th><th>{{ _("Type") }}</th><th class="num">{{ _("Seats") }}</th><th class="hide-sm">{{ _("Hardware") }}</th><th>{{ _("Status") }}</th><th></th></tr></thead><tbody>
+    {% for r in rows %}<tr><td><b>{{ r.room_code }}</b><span class="sub">{{ r.facility_name }} · {{ r.building }}</span></td><td>{{ _(r.facility_type) }}</td><td class="num">{{ r.capacity }}</td>
+      <td class="hide-sm">{{ r.gpu_model }} · {{ r.gpu_vram_gb }} GB · {{ r.display_panel }} · {{ r.ram_gb }} GB RAM</td>
+      <td>{% if r.is_active %}<span class="badge green">{{ _("Open") }}</span>{% else %}<span class="badge">{{ _("Closed") }}</span>{% endif %}</td>
+      <td><div class="row-actions"><a class="btn small" href="{{ url_for('admin.rooms', edit=r.facility_id) }}">{{ _("Edit") }}</a>
+        {{ m.post_button(url_for('admin.rooms'), _("Close") if r.is_active else _("Open"), {"action": "close" if r.is_active else "open", "facility_id": r.facility_id}) }}
+        {{ m.post_button(url_for('admin.rooms'), _("Delete"), {"action": "delete", "facility_id": r.facility_id}, cls="btn small danger", confirm=_("Delete {code}?", code=r.room_code)) }}</div></td></tr>{% endfor %}
+  </tbody></table></div></div>
+{% endblock %}

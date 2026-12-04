@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><div><h1>{{ _("Study planner") }}</h1><p>{{ program.name }} · {{ term.name }} · {{ _("{n} credits passed", n=passed_credits) }}</p></div>
+  <form class="actions" method="get"><input type="hidden" name="tab" value="{{ tab }}">
+    <select name="term" data-auto style="width:auto" aria-label="{{ _('Term') }}">{% for tm in terms %}<option value="{{ tm.term_id }}" {{ 'selected' if tm.term_id == term.term_id }}>{{ tm.name }}</option>{% endfor %}</select>
+    <label class="inline" style="display:flex;align-items:center;gap:.4rem;margin:0">{{ _("Max credits") }}
+      <input type="number" name="max_credits" value="{{ max_credits }}" min="{{ min_credits }}" max="{{ max_allowed }}" style="width:80px" data-auto></label>
+  </form></div>
+<nav class="tabs">
+  {% for key, label in [("register", "Registration"), ("plan", "Plan to graduation"), ("passed", "Passed courses"), ("ask", "Ask the advisor")] %}
+  <a href="{{ url_for('academics.planner', term=term.term_id, tab=key) }}" class="{{ 'active' if tab == key }}">{{ _(label) }}</a>{% endfor %}
+</nav>
+
+{% if tab == "register" %}
+<div class="grid grid-4" style="margin-bottom:1rem">
+  {{ m.stat("book", regs|length, _("Courses registered")) }}
+  {{ m.stat("graduation", ('<bdi class="ltr">' ~ credits ~ " / " ~ max_credits ~ '</bdi>')|safe, _("Credits this term"), "teal") }}
+  {{ m.stat("check", options|selectattr("eligible")|selectattr("in_program")|list|length, _("Plan courses you can take"), "amber") }}
+  <div class="card" style="display:grid;place-items:center">
+    <form method="post" style="width:100%">{{ m.csrf() }}<input type="hidden" name="action" value="register_plan"><button class="btn primary block wrap">{{ m.icon("sparkle") }} {{ _("Register my plan for this term") }}</button></form></div>
+</div>
+<div class="cols-main">
+  <section class="card flush"><div class="card-head"><h2>{{ _("Courses") }}</h2><input type="search" data-filter="#options" placeholder="{{ _('Filter') }}" style="max-width:220px"></div>
+    <form method="post">{{ m.csrf() }}<input type="hidden" name="action" value="register">
+    <div class="table-wrap"><table id="options"><thead><tr><th></th><th>{{ _("Course") }}</th><th class="num">{{ _("Credits") }}</th><th>{{ _("Status") }}</th><th class="hide-sm">{{ _("Prerequisites") }}</th></tr></thead><tbody>
+      {% for o in options if o.in_program or o.eligible %}<tr>
+        <td>{% if o.eligible %}<input type="checkbox" name="code" value="{{ o.course_code }}" aria-label="{{ o.course_code }}">{% endif %}</td>
+        <td><b>{{ o.course_code }}</b><span class="sub">{{ o.title }}</span></td><td class="num">{{ o.credits }}</td>
+        <td><span class="badge {{ 'green' if o.status in ('Passed', 'Can register') else 'blue' if o.status in ('Registered', 'In progress') else 'amber' if o.status.startswith('Needs') or o.status == 'Full' else '' }}">{{ _(o.status) }}</span></td>
+        <td class="hide-sm">{{ o.prereqs|join(", ") or "—" }}</td></tr>{% endfor %}
+    </tbody></table></div>
+    <div style="padding:1rem 1.25rem"><button class="btn primary">{{ _("Register selected courses") }}</button>
+      <span class="muted" style="margin-inline-start:.5rem;font-size:.85rem">{{ _("The advisor picks sections with no clashes and free seats.") }}</span></div>
+    </form></section>
+  <div class="stack">
+    <section class="card"><h2>{{ _("My registration") }}</h2>
+      {% if regs %}<ul class="list">{% for r in regs %}<li><div class="grow"><div class="title">{{ r.course_code }} · {{ _("Section") }} {{ r.section }}</div>
+        <div class="meta">{{ r.title }}</div><div class="meta"><bdi class="ltr">{{ r.schedule }}</bdi> · {{ r.rooms|join(", ") }}</div></div>
+        <form method="post" data-confirm="{{ _('Drop {code}?', code=r.course_code) }}">{{ m.csrf() }}<input type="hidden" name="action" value="drop"><input type="hidden" name="registration_id" value="{{ r.registration_id }}"><button class="btn small danger">{{ _("Drop") }}</button></form></li>{% endfor %}</ul>
+      {% else %}{{ m.empty(_("Nothing registered this term yet."), "book") }}{% endif %}</section>
+    <section class="card"><h2>{{ _("My week") }}</h2>
+      <div class="table-wrap"><table class="tt week"><thead><tr><th class="room"></th>{% for d, name in week.days %}<th>{{ _(name)[:3] if lang == 'en' else _(name) }}</th>{% endfor %}</tr></thead><tbody>
+        {% for s in week.slots %}<tr><th class="room"><bdi class="ltr">{{ s }}</bdi></th>{% for d, name in week.days %}{% set c = week.cells.get((d, s)) %}<td>{% if c %}<span class="cell mine"><b>{{ c.course_code }}</b><span>{{ c.rooms|join(", ") }}</span></span>{% else %}<span class="cell" style="background:var(--surface-2);min-height:36px"></span>{% endif %}</td>{% endfor %}</tr>{% endfor %}
+      </tbody></table></div></section>
+  </div>
+</div>
+
+{% elif tab == "plan" %}
+<section class="card"><p dir="auto"><b>{{ plan.summary() }}</b></p>
+  <div class="grid grid-3">{% for pt in plan.terms %}<div class="card" style="box-shadow:none">
+    <div class="card-head"><h3>{{ pt.label }}</h3><span class="badge blue">{{ pt.credits }} {{ _("cr") }}</span></div>
+    <ul class="list">{% for c in pt.courses %}<li><div class="grow"><div class="title">{{ c.code }} {% if c.code in pt.registered %}<span class="badge green">{{ _("Registered") }}</span>{% endif %}</div><div class="meta">{{ c.title }}</div></div><span class="muted">{{ c.credits }}</span></li>{% endfor %}</ul>
+  </div>{% endfor %}</div>
+  {% if plan.unplaced %}<h3 style="margin-top:1rem">{{ _("Could not be planned") }}</h3><ul>{% for code, why in plan.unplaced.items() %}<li>{{ code }}: {{ why }}</li>{% endfor %}</ul>{% endif %}
+</section>
+
+{% elif tab == "passed" %}
+<section class="card">
+  <form method="post" class="toolbar">{{ m.csrf() }}<input type="hidden" name="action" value="program"><input type="hidden" name="tab" value="passed">
+    <div class="field"><label for="program">{{ _("My program") }}</label><select id="program" name="program">{% for code, p in programs.items() %}<option value="{{ code }}" {{ 'selected' if code == program.code }}>{{ p.label }}</option>{% endfor %}</select></div>
+    <button class="btn">{{ _("Change program") }}</button></form>
+  <form method="post">{{ m.csrf() }}<input type="hidden" name="action" value="passed"><input type="hidden" name="tab" value="passed">
+    <div class="grid grid-3">{% for code, c in program.courses.items() if not c.slot %}
+      <label class="check" style="font-weight:400"><input type="checkbox" name="passed" value="{{ code }}" {{ 'checked' if code in done }}> <span><b>{{ code }}</b> · {{ c.title }} <span class="muted">({{ _("Year") }} {{ c.year }})</span></span></label>{% endfor %}</div>
+    <details style="margin-top:1rem"><summary>{{ _("Electives") }}</summary><div class="grid grid-3" style="margin-top:.6rem">{% for code, c in program.electives.items() %}
+      <label class="check" style="font-weight:400"><input type="checkbox" name="passed" value="{{ code }}" {{ 'checked' if code in done }}> <span><b>{{ code }}</b> · {{ c.title }}</span></label>{% endfor %}</div></details>
+    <button class="btn primary" style="margin-top:1rem">{{ _("Save passed courses") }}</button></form>
+</section>
+
+{% else %}
+<section class="card" style="max-width:860px">
+  <div class="chat">
+    <div class="bubble ai">{{ _("Hi! I can register courses for you, explain prerequisites and plan your degree. Try one of these:") }}</div>
+    {% if answer %}<div class="bubble me">{{ answer.q }}</div><div class="bubble ai" dir="auto">{{ answer.a }}</div>{% endif %}
+  </div>
+  <div class="chips" style="margin:1rem 0">{% for s in ["What can I take this term?", "Register my plan", "What do I need before CSC 311?", "Show my plan", "Sign me up for everything I can take"] %}
+    <button class="chip" data-action="fill" data-target="#question" data-value="{{ s }}">{{ _(s) }}</button>{% endfor %}</div>
+  <form method="post" style="display:flex;gap:.5rem">{{ m.csrf() }}<input type="hidden" name="action" value="ask"><input type="hidden" name="tab" value="ask">
+    <input id="question" name="question" placeholder="{{ _('Ask the advisor…') }}" required autofocus><button class="btn primary">{{ _("Send") }}</button></form>
+</section>
+{% endif %}
+{% endblock %}

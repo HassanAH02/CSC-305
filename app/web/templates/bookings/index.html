@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><div><h1>{{ _("Book a room") }}</h1><p>{{ _("Pick the hardware you need, then a free slot. Double bookings and class times are blocked automatically.") }}</p></div>
+  <div class="actions"><a class="btn" href="{{ url_for('bookings.timetable', date=day.isoformat()) }}">{{ m.icon("grid") }} {{ _("Timetable") }}</a></div></div>
+<div class="cols-side">
+  <div class="stack">
+    <section class="card">
+      <h2>{{ _("Quick booking") }}</h2>
+      <form method="post" action="{{ url_for('bookings.create') }}">{{ m.csrf() }}
+        <div class="field"><label for="b-date">{{ _("Date") }}</label><input id="b-date" type="date" name="date" value="{{ day.isoformat() }}" min="{{ today.isoformat() }}" required></div>
+        <div class="field"><label for="b-room">{{ _("Room") }}</label><select id="b-room" name="facility_id" required>
+          {% for r in rooms %}<option value="{{ r.facility_id }}" {{ 'selected' if preselect_room == r.facility_id }}>{{ r.room_code }} · {{ r.facility_name }} ({{ r.capacity }})</option>{% endfor %}</select></div>
+        <div class="field"><label for="b-slot">{{ _("Time slot") }}</label><select id="b-slot" name="slot" required>
+          {% for s in slots %}<option {{ 'selected' if preselect_slot == s }}>{{ s }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="b-purpose">{{ _("Purpose") }}</label><input id="b-purpose" name="purpose" maxlength="200" placeholder="{{ _('e.g. Senior project meeting') }}"></div>
+        <button class="btn primary block">{{ m.icon("check") }} {{ _("Book") }}</button>
+      </form>
+    </section>
+    <section class="card">
+      <h2>{{ _("Find the right room") }}</h2>
+      <form method="get">
+        <input type="hidden" name="date" value="{{ day.isoformat() }}">
+        <div class="field"><label for="f-type">{{ _("Room type") }}</label><select id="f-type" name="type"><option value="">{{ _("Any") }}</option>
+          {% for tp in types %}<option value="{{ tp }}" {{ 'selected' if filters.type == tp }}>{{ _(tp) }}</option>{% endfor %}</select></div>
+        <div class="form-row">
+          <div class="field"><label for="f-vram">{{ _("Min GPU memory (GB)") }}</label><input id="f-vram" type="number" min="0" max="80" name="vram" value="{{ filters.vram }}"></div>
+          <div class="field"><label for="f-cap">{{ _("Seats needed") }}</label><input id="f-cap" type="number" min="1" max="500" name="capacity" value="{{ filters.capacity }}"></div>
+        </div>
+        <div class="field"><label for="f-panel">{{ _("Display panel") }}</label><select id="f-panel" name="panel"><option value="Any">{{ _("Any") }}</option>
+          {% for p in panels %}<option {{ 'selected' if filters.panel == p }}>{{ p }}</option>{% endfor %}</select></div>
+        <div class="field"><label for="f-sw">{{ _("Software (comma-separated)") }}</label><input id="f-sw" name="software" value="{{ filters.software }}" placeholder="PyTorch, MATLAB"></div>
+        <button class="btn block">{{ m.icon("search") }} {{ _("Find rooms") }}</button>
+      </form>
+    </section>
+  </div>
+  <div class="stack">
+    <section class="card flush">
+      <div class="card-head"><h2>{{ _("Best matches") if searched else _("Rooms") }} <span class="muted">· {{ day.isoformat() }}</span></h2>
+        <form method="get" class="inline"><input type="date" name="date" value="{{ day.isoformat() }}" data-auto aria-label="{{ _('Date') }}"></form></div>
+      {% if matches %}<div class="table-wrap"><table><thead><tr><th>{{ _("Room") }}</th><th class="hide-sm">{{ _("Hardware") }}</th><th class="num">{{ _("Seats") }}</th><th class="num">{{ _("Match") }}</th><th>{{ _("Free slots") }}</th></tr></thead><tbody>
+        {% for r in matches %}<tr>
+          <td><b>{{ r.room_code }}</b><span class="sub">{{ r.facility_name }} · {{ _(r.facility_type) }}</span></td>
+          <td class="hide-sm">{{ r.gpu_model }} · {{ r.gpu_vram_gb }} GB · {{ r.display_panel }}<span class="sub">{{ r.installed_software|truncate(60) }}</span></td>
+          <td class="num">{{ r.capacity }}</td>
+          <td class="num"><span class="badge {{ 'green' if r.match_score >= 70 else 'blue' if r.match_score >= 50 else '' }}">{{ r.match_score }}</span></td>
+          <td><div class="chips">{% for s in r.free_slots %}
+            <form method="post" action="{{ url_for('bookings.create') }}" class="inline">{{ m.csrf() }}
+              <input type="hidden" name="facility_id" value="{{ r.facility_id }}"><input type="hidden" name="date" value="{{ day.isoformat() }}">
+              <input type="hidden" name="slot" value="{{ s }}"><button class="chip" title="{{ _('Book') }} {{ s }}">{{ s[:5] }}</button></form>
+            {% else %}<span class="muted">{{ _("Fully booked") }}</span>{% endfor %}</div></td>
+        </tr>{% endfor %}</tbody></table></div>
+      {% else %}{{ m.empty(_("No room matches these needs. Try fewer requirements.")) }}{% endif %}
+    </section>
+    <section class="card flush">
+      <div class="card-head"><h2>{{ _("My bookings") }}</h2><a class="btn small" href="{{ url_for('bookings.export_mine') }}">{{ m.icon("download") }} CSV</a></div>
+      {% if mine %}<div class="table-wrap"><table><thead><tr><th>{{ _("Date") }}</th><th>{{ _("Time") }}</th><th>{{ _("Room") }}</th><th>{{ _("Purpose") }}</th><th></th></tr></thead><tbody>
+        {% for b in mine %}<tr><td><bdi class="ltr">{{ b.booking_date }}</bdi></td><td><bdi class="ltr">{{ b.time_slot }}</bdi></td>
+          <td><a href="{{ url_for('campus.index', room=b.room_code) }}">{{ b.room_code }}</a></td><td>{{ b.purpose }}</td>
+          <td><div class="row-actions">{{ m.post_button(url_for('bookings.cancel', booking_id=b.booking_id), _("Cancel"), cls="btn small danger", confirm=_("Cancel this booking?")) }}</div></td></tr>{% endfor %}
+      </tbody></table></div>
+      {% else %}{{ m.empty(_("No upcoming bookings."), "calendar-plus") }}{% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

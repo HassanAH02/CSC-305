@@ -1,0 +1,18 @@
+{
+  "days": 30,
+  "room_slots": 1200,
+  "slot_detection_accuracy": 1.0,
+  "ghost_booking_recall": 1.0,
+  "ghost_booking_precision": 1.0,
+  "mean_per_day": {
+    "ghost_bookings": 4.6,
+    "booked_slots": 18.0,
+    "no_show_rate": 0.26,
+    "unbooked_use": 2.93,
+    "wasted_kwh": 32.2,
+    "wasted_cost_sar": 5.8,
+    "wasted_co2_kg": 18.35,
+    "utilization_pct": 40.83
+  },
+  "total_wasted_kwh": 966.0
+}

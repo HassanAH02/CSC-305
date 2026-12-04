@@ -1,0 +1,17 @@
+@startuml Sequence_NL2SQL
+' NL2SQL flow with safety guardrails (WBS 4.2)
+actor User
+participant "Desktop GUI" as GUI
+participant NL2SQLEngine as NL
+participant ResourceDatabase as DB
+User -> GUI : "labs with 16GB VRAM and IPS"
+GUI -> NL : query(text)
+NL -> NL : block destructive words (drop/delete/update...)
+NL -> NL : extract VRAM, panel, type, capacity, software, slot
+NL --> NL : build SELECT ... WHERE ...
+NL -> DB : execute_readonly_sql(sql)
+DB -> DB : verify starts with SELECT + forbidden-token regex
+DB --> NL : rows
+NL --> GUI : (sql, explanation, rows)
+GUI --> User : results table + generated SQL
+@enduml

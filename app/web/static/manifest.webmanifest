@@ -1,0 +1,9 @@
+{
+  "name": "Smart University",
+  "short_name": "Smart Uni",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b1736",
+  "theme_color": "#0b1736",
+  "icons": [{"src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]
+}

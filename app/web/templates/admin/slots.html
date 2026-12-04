@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><div><h1>{{ _("Time slots") }}</h1><p>{{ _("Daily booking periods. Slots that already have bookings can be closed but not changed.") }}</p></div></div>
+<div class="cols-main">
+  <section class="card flush"><div class="table-wrap"><table><thead><tr><th>{{ _("Slot") }}</th><th>{{ _("Start") }}</th><th>{{ _("End") }}</th><th>{{ _("Status") }}</th><th></th></tr></thead><tbody>
+    {% for s in rows %}<tr><td><b>{{ s.label }}</b></td>
+      <td colspan="2"><form method="post" style="display:flex;gap:.35rem">{{ m.csrf() }}<input type="hidden" name="action" value="update"><input type="hidden" name="slot_id" value="{{ s.slot_id }}">
+        <input type="time" name="start" value="{{ s.start_time }}" style="width:auto"><input type="time" name="end" value="{{ s.end_time }}" style="width:auto"><button class="btn small">{{ _("Save") }}</button></form></td>
+      <td>{% if s.is_active %}<span class="badge green">{{ _("Open") }}</span>{% else %}<span class="badge">{{ _("Closed") }}</span>{% endif %}</td>
+      <td><div class="row-actions">{{ m.post_button(url_for('admin.slots'), _("Close") if s.is_active else _("Open"), {"action": "close" if s.is_active else "open", "slot_id": s.slot_id}) }}
+        {{ m.post_button(url_for('admin.slots'), _("Delete"), {"action": "delete", "slot_id": s.slot_id}, cls="btn small danger", confirm=_("Delete this slot?")) }}</div></td></tr>{% endfor %}
+  </tbody></table></div></section>
+  <section class="card"><h2>{{ _("Add a slot") }}</h2>
+    <form method="post">{{ m.csrf() }}<input type="hidden" name="action" value="create">
+      <div class="form-row"><div class="field"><label>{{ _("Start") }}</label><input type="time" name="start" required></div><div class="field"><label>{{ _("End") }}</label><input type="time" name="end" required></div></div>
+      <button class="btn primary">{{ _("Add slot") }}</button></form></section>
+</div>
+{% endblock %}
