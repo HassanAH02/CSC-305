@@ -41,7 +41,8 @@ import tkinter.font as tkfont
 from .academics import AcademicService
 from .database import TIME_SLOTS, ResourceDatabase, default_db_path
 from .matcher import HardwareAndMLEngine
-from .nl2sql import NL2SQLEngine
+from .llm_sql import ClaudeSQL
+from .nl2sql import NL2SQLEngine, NotUnderstoodError
 
 APP_NAME = "Smart University Resource Optimizer"
 APP_SUBTITLE = "IAU · CCSIT  ·  AI-driven lab scheduling"
@@ -567,14 +568,20 @@ class DashboardPage(Page):
 
 class SearchPage(Page):
     title = "AI Search"
-    subtitle = "Ask in plain English. Queries are translated to safe, read-only SQL."
+    subtitle = "Ask about rooms, people, courses, schedules and bookings in plain English. Answers come from safe, read-only SQL."
 
     EXAMPLES = [
-        "Show me labs with at least 16GB VRAM and IPS displays",
+        "Who is in MATH 104?",
+        "Who teaches math?",
+        "Students in ARTI 303",
+        "How many students are in each program?",
+        "When does MATH 104 meet?",
+        "Classes in LAB-A101 on Sunday",
+        "Bookings today",
+        "Busiest rooms",
         "Which rooms are free at 10:00?",
-        "Study rooms for 8 students",
-        "Labs with PyTorch",
-        "Show active bookings",
+        "Labs with at least 16GB VRAM and IPS displays",
+        "My classes",
         "Show audit history",
     ]
 
@@ -590,12 +597,22 @@ class SearchPage(Page):
         self.entry.bind("<Return>", lambda _e: self.run())
         ttk.Button(row, text=ICONS["search"] + "  Ask", style="Accent.TButton", command=self.run).pack(side=tk.LEFT, padx=(10, 0))
 
-        chips = ttk.Frame(box, style="CardBody.TFrame")
-        chips.pack(fill=tk.X, pady=(12, 0))
-        ttk.Label(chips, text="Try:", style="CardMuted.TLabel").pack(side=tk.LEFT, padx=(0, 6))
-        for ex in self.EXAMPLES[1:]:
-            ttk.Button(chips, text=ex, style="Chip.TButton",
-                       command=lambda q=ex: (self.query_var.set(q), self.run())).pack(side=tk.LEFT, padx=(0, 6))
+        rest = self.EXAMPLES[1:]
+        for i, group in enumerate(rest[k:k + 4] for k in range(0, len(rest), 4)):
+            chips = ttk.Frame(box, style="CardBody.TFrame")
+            chips.pack(fill=tk.X, pady=(12 if i == 0 else 6, 0))
+            ttk.Label(chips, text="Try:" if i == 0 else "", width=4, style="CardMuted.TLabel").pack(side=tk.LEFT, padx=(0, 6))
+            for ex in group:
+                ttk.Button(chips, text=ex, style="Chip.TButton",
+                           command=lambda q=ex: (self.query_var.set(q), self.run())).pack(side=tk.LEFT, padx=(0, 6))
+
+        engine_row = ttk.Frame(box, style="CardBody.TFrame")
+        engine_row.pack(fill=tk.X, pady=(12, 0))
+        self.engine_var = tk.StringVar()
+        ttk.Label(engine_row, textvariable=self.engine_var, style="CardMuted.TLabel").pack(side=tk.LEFT)
+        ttk.Button(engine_row, text="AI engine settings", style="Ghost.TButton",
+                   command=self.engine_settings).pack(side=tk.RIGHT)
+        self._show_engine()
 
         sql_card = self.card(padding=(18, 12))
         sql_card.pack(fill=tk.X, pady=(14, 14))
@@ -616,7 +633,17 @@ class SearchPage(Page):
         ttk.Button(top, text="Export CSV", style="Ghost.TButton",
                    command=lambda: export_tree_csv(app, self.tree, "search_results.csv")).pack(side=tk.RIGHT)
         self.tree = make_tree(app, res, [("Result", 400)], height=12)
+        self.tree.bind("<Double-1>", self._run_suggestion)
+        self._suggesting = False
         self._ran = False
+
+    def _run_suggestion(self, _event: Any = None) -> None:
+        if not self._suggesting:
+            return
+        sel = self.tree.selection()
+        if sel:
+            self.query_var.set(self.tree.item(sel[0], "values")[0])
+            self.run()
 
     def _theme_text(self) -> None:
         p = self.app.palette
@@ -628,21 +655,75 @@ class SearchPage(Page):
         self.sql_text.insert("1.0", text)
         self.sql_text.configure(state=tk.DISABLED)
 
+    def _llm(self) -> Optional[ClaudeSQL]:
+        llm = getattr(self.app.nl2sql, "llm", None)
+        return llm if isinstance(llm, ClaudeSQL) else None
+
+    def _show_engine(self) -> None:
+        llm = self._llm()
+        self.engine_var.set("Engine: " + (llm.status() if llm else "Built-in engine (offline)"))
+
+    def engine_settings(self) -> None:
+        from .admin_gui import FormDialog
+
+        llm = self._llm()
+        if llm is None:
+            return
+        settings = self.app.settings
+        values = {"key": settings.get("anthropic_api_key", ""), "remember": bool(settings.get("anthropic_api_key"))}
+
+        def submit(v: Dict[str, Any]) -> None:
+            key = (v["key"] or "").strip()
+            if key and not key.startswith("sk-ant-"):
+                raise ValueError("That does not look like an Anthropic API key (they start with sk-ant-).")
+            llm.set_api_key(key or None)
+            if key and v["remember"]:
+                settings["anthropic_api_key"] = key
+            else:
+                settings.pop("anthropic_api_key", None)
+            save_settings(settings)
+
+        dialog = FormDialog(self.app.root, "AI engine", [
+            ("key", "Anthropic API key (leave empty for the offline engine)", "password", ()),
+            ("remember", "Remember the key on this computer", "check", ())],
+            values, on_submit=submit, submit_text="Save",
+            intro=("The built-in engine answers offline. With an Anthropic API key, questions go to Claude, "
+                   "which writes the SQL; it is still checked as read-only before it runs. The key can also come "
+                   "from the ANTHROPIC_API_KEY environment variable. Needs: pip install anthropic."),
+            palette=self.app.palette)
+        dialog.wait_window()
+        self._show_engine()
+        if dialog.result is not None:
+            self.app.toast("AI engine: " + llm.status(), "success")
+
     def run(self) -> None:
         query = self.query_var.get().strip()
         if not query:
             return
         self._ran = True
+        self.app.nl2sql.set_user(self.app.current_user)
         try:
             sql, explanation, rows = self.app.nl2sql.query(query)
+        except NotUnderstoodError as exc:
+            self.explain_label.configure(style="CardTitleSmall.TLabel")
+            self.explain_var.set(str(exc))
+            self._set_sql("Try one of these:  " + "   ·   ".join(exc.suggestions[:6]))
+            self.tree["columns"] = ("Result",)
+            self.tree.heading("Result", text="Double-click a suggestion to ask it", anchor=tk.W)
+            self.tree.column("Result", width=520, stretch=True)
+            fill_tree(self.tree, [(s,) for s in exc.suggestions])
+            self.count_var.set("No results")
+            self._suggesting = True
+            return
         except Exception as exc:  # guardrail or SQL error
             self.explain_label.configure(style="CardDanger.TLabel")
-            self.explain_var.set("Blocked by safety guardrail")
+            self.explain_var.set("Blocked by safety guardrail" if isinstance(exc, PermissionError) else "Query failed")
             self._set_sql(str(exc))
             fill_tree(self.tree, [])
             self.count_var.set("No results")
             self.app.toast(str(exc), "error")
             return
+        self._suggesting = False
         self.explain_label.configure(style="CardTitleSmall.TLabel")
         self.explain_var.set(explanation)
         self._set_sql(" ".join(sql.split()))
@@ -656,8 +737,9 @@ class SearchPage(Page):
         self.tree["columns"] = cols
         for c in cols:
             self.tree.heading(c, text=c.replace("_", " ").title(), anchor=tk.W)
-            wide = c in ("installed_software", "purpose", "details", "facility_name")
-            self.tree.column(c, width=240 if wide else 110, minwidth=60, anchor=tk.W, stretch=wide)
+            wide = c in ("installed_software", "purpose", "details", "facility_name", "title", "courses", "departments")
+            medium = c in ("name", "student", "instructor", "full_name", "booked_by", "room", "sections", "by_user")
+            self.tree.column(c, width=260 if wide else 170 if medium else 110, minwidth=60, anchor=tk.W, stretch=wide)
         fill_tree(self.tree, [[r[c] for c in cols] for r in rows])
         self.count_var.set(f"{len(rows)} result{'s' if len(rows) != 1 else ''}")
 
@@ -1248,11 +1330,11 @@ class ResourceOptimizerApp:
         instead of showing the demo profile picker."""
         self.root = root
         self.db = db
-        self.nl2sql = nl2sql or NL2SQLEngine(db)
+        self.settings = settings if settings is not None else load_settings()
+        self.nl2sql = nl2sql or NL2SQLEngine(db, llm=ClaudeSQL(db, api_key=self.settings.get("anthropic_api_key")))
         self.academics = AcademicService(db)
         self.academics.ensure_terms()
         self.ml = ml or HardwareAndMLEngine(db)
-        self.settings = settings if settings is not None else load_settings()
         self.palette: Dict[str, str] = PALETTES.get(self.settings.get("theme", "light"), LIGHT)
         self.current_user: Optional[Dict[str, Any]] = None
         self.accounts = accounts
@@ -1700,6 +1782,10 @@ def launch_desktop_gui(db_path: Optional[str] = None) -> None:
     _enable_hidpi()
     # A real install starts empty: the first-run screen offers the sample data.
     db = ResourceDatabase(db_path or default_db_path(), seed_demo=False)
+    # Sample installs made by an earlier version get the campus population too.
+    from .population import upgrade_sample_install
+
+    upgrade_sample_install(db)
     accounts = AccountService(db)
     settings = load_settings()
     while True:

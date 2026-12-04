@@ -28,6 +28,7 @@ dependencies = []
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]
+ai = ["anthropic>=1.0"]
 
 [project.scripts]
 smart-university-optimizer = "app.__main__:main"

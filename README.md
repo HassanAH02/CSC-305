@@ -86,6 +86,25 @@ Year 1 is the same for every program (COMP 108, ARAB 182, MATH 104, ENGL 101, CI
 ![Study plan until graduation](docs/screenshots/planner_plan.png)
 ![Prerequisite tree, dark mode](docs/screenshots/planner_prereq.png)
 
+### AI Search and a populated campus
+
+**AI Search** now understands questions about people, courses and schedules, not only rooms. Ask things like:
+
+* "Who in math?" or "Who is in MATH 104?" (instructors first, then the registered students)
+* "Who teaches databases?", "Students in ARTI 303", "Cybersecurity students in year 3"
+* "How many students are in each program?", "How many students in AI courses?"
+* "When does MATH 104 meet?", "Classes in LAB-A101 on Sunday", "What does Omar Aldossary teach?"
+* "Bookings today", "Cancelled bookings this week", "Busiest rooms", "My classes", "My bookings"
+* The room questions still work: "Labs with at least 16GB VRAM and IPS displays", "Which rooms are free at 10:00?"
+
+The built-in engine (`app/nl2sql.py`) works offline. It recognises subjects (math, AI, networks, databases...), course codes (`CS 444`, `math104`, `AI 303` for ARTI 303), room codes, people's names, weekdays, dates and counting questions, and only looks in the other term when nothing matches this term. All values travel as SQL parameters. A question it can't place now gets a clear "I couldn't match ..." answer with suggestions you can double-click, instead of the full room list.
+
+**Optional Claude mode** (`app/llm_sql.py`): press **AI engine settings** on the page and paste an Anthropic API key (or set `ANTHROPIC_API_KEY`), and install the SDK with `pip install -e ".[ai]"`. Questions then go to Claude (`claude-opus-5-5`) with the database schema; the SQL it writes must be a single SELECT that touches no password data, and it still goes through the database's read-only guard. If Claude is unreachable the built-in engine answers.
+
+**A campus full of users.** The sample data (`app/population.py`) now adds about 185 students across CS, AI, CIS and CYS in years 1 to 4 (student IDs like `s2611001`), an account for every instructor in the course catalogue plus registrar, help desk and lab supervisor accounts, each student's passed courses with grades, clash-free registrations for the current term, recent sign-ins, and about 250 study-room and lab bookings over the last three weeks and the next ten days (some cancelled). A sample database made by an earlier version gets this population the next time the app starts. All sample accounts use the password `Demo2026!` and none of them is an administrator.
+
+![AI Search: who in math](docs/screenshots/search_people.png)
+
 ### Campus map
 
 The **Campus Map** page is an in-app wayfinding map of the CCSIT building, laid out like the [IAU CCSIT wayfinding map](https://wayfinding-map.com/map):
@@ -109,7 +128,8 @@ The floor plans are a schematic drawn after the web map (`app/campus_plan.py`); 
 | Path | Contents |
 |---|---|
 | `app/database.py` | SQLite schema, triggers, ACID booking and cancel (MySQL reference DDL too) |
-| `app/nl2sql.py` | Natural language to parameterized SQL, with guardrails |
+| `app/nl2sql.py`, `app/llm_sql.py` | Natural language to parameterized SQL (people, courses, schedules, bookings, rooms) with guardrails, and the optional Claude engine |
+| `app/population.py` | Sample campus: students, faculty, transcripts, registrations and bookings |
 | `app/matcher.py` | Hardware matcher and peak-utilization forecaster |
 | `app/accounts.py`, `app/security.py` | Sign-in, password hashing, roles, and admin management of rooms, users and time slots |
 | `app/academics.py`, `app/blackboard.py`, `app/courses_gui.py` | Two-term calendar, course timetable scheduler, Blackboard Learn connector and the Courses & Terms page |

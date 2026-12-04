@@ -435,6 +435,10 @@ class ResourceDatabase:
         from .academics import AcademicService
 
         AcademicService(self).load_sample_courses()
+        # Faculty, students, registrations and a few weeks of bookings.
+        from .population import populate_campus
+
+        populate_campus(self)
         return True
 
     def _seed_initial_data(self, force: bool = False) -> None:

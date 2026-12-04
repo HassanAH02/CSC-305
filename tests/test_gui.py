@@ -64,6 +64,18 @@ class TestGui(unittest.TestCase):
         page.run()
         self.assertEqual(page.count_var.get(), "No results")
 
+    def test_gui_04b_search_explains_unknown_questions(self):
+        page = self.app.pages["search"]
+        page.query_var.set("what is the weather like")
+        page.run()
+        self.assertEqual(page.count_var.get(), "No results")
+        self.assertIn("couldn't match", page.explain_var.get())
+        self.assertTrue(page.tree.get_children())          # suggestions are listed
+        page.query_var.set("Labs with PyTorch")
+        page.run()
+        self.assertNotEqual(page.count_var.get(), "No results")
+        self.assertIn("Engine:", page.engine_var.get())
+
     def test_gui_05_bookings_filters(self):
         page = self.app.pages["bookings"]
         for name in page.FILTERS:
