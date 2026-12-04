@@ -108,7 +108,31 @@ def run_automated_verification_suite() -> bool:
     print(f"[PASS] Test 7 (Security Center): sign-in/out recorded ({history[0]['duration']}), lockout alert raised, "
           "2-step code required and accepted.")
 
+    # Test 8: self sign-up (one account per person), promotion with consent, teaching portal
+    from .accounts import ValidationError
+    from .people import PeopleService
+    from .teaching import TeachingService
+
+    people = PeopleService(accounts)
+    pw = "Harbor77x!"
+    new = people.sign_up(full_name="Self Test Student", username="selftest.student", email="7000001@iau.edu.sa",
+                         university_id="7000001", password=pw)
+    try:
+        people.sign_up(full_name="Self Test Twin", username="selftest.twin", email="twin@iau.edu.sa",
+                       university_id="7000001", password=pw)
+        raise AssertionError("A second account for the same university ID must be refused")
+    except ValidationError:
+        pass
+    offer = people.offer_role(admin, new["user_id"], "Faculty")
+    assert accounts.get_user(new["user_id"])["role"] == "Student", "A promotion must wait for acceptance"
+    promoted = people.respond_to_offer(new["user_id"], offer["offer_id"], True, pw)
+    assert promoted["role"] == "Faculty", "Accepting must apply the new role"
+    teaching = TeachingService(db)
+    teaching.add_office_hour(promoted, new["user_id"], "Saturday", "10:00", "11:00", "Library", "In person")
+    print(f"[PASS] Test 8 (Sign-up & Teaching): one account per university ID, promotion applied only after "
+          f"acceptance, {len(teaching.teachers())} teachers in the directory.")
+
     print("-" * 78)
-    print("ALL 7 VERIFICATION SUITES PASSED (100% PASS RATE | 0 DOUBLE-BOOKINGS)")
+    print("ALL 8 VERIFICATION SUITES PASSED (100% PASS RATE | 0 DOUBLE-BOOKINGS)")
     print("=" * 78)
     return True

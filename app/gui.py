@@ -1373,6 +1373,10 @@ class ResourceOptimizerApp:
             self.enable_sign_in_mode(on_sign_out)
         if user is not None:
             self.set_current_user(user)
+            if on_sign_out is not None and accounts is not None:
+                from .people_gui import install_offer_button
+
+                install_offer_button(self)
         else:
             users = self.users()
             start_id = self.settings.get("last_user_id")
@@ -1466,7 +1470,7 @@ class ResourceOptimizerApp:
         self.sidebar.grid_propagate(False)
         self.sidebar.pack_propagate(False)
         brand = tk.Frame(self.sidebar)
-        brand.pack(fill=tk.X, padx=18, pady=(20, 26))
+        brand.pack(fill=tk.X, padx=18, pady=(18, 16))
         self.brand_mark = tk.Label(brand, text="SU", font=self.fonts["brand"], width=3, pady=6)
         self.brand_mark.pack(side=tk.LEFT)
         txt = tk.Frame(brand)
@@ -1481,7 +1485,7 @@ class ResourceOptimizerApp:
         self.nav_frame.pack(fill=tk.X)
         self.footer_label = tk.Label(self.sidebar, text="CSC 305 · 5MA2 · Team 6\nCtrl+D: dark / light mode",
                                      font=self.fonts["small"], justify=tk.LEFT, anchor="w")
-        self.footer_label.pack(side=tk.BOTTOM, fill=tk.X, padx=22, pady=18)
+        self.footer_label.pack(side=tk.BOTTOM, fill=tk.X, padx=22, pady=12)
         self._sidebar_widgets = [brand, txt, self.brand_title, self.brand_sub, self.nav_caption, self.nav_frame, self.footer_label]
 
         # header
@@ -1535,16 +1539,18 @@ class ResourceOptimizerApp:
         self.clock_var = tk.StringVar(master=root)
         ttk.Label(status, textvariable=self.clock_var, style="Status.TLabel").pack(side=tk.RIGHT)
 
-    def add_nav(self, key: str, title: str, icon: str, admin_only: bool = False) -> None:
+    def add_nav(self, key: str, title: str, icon: str, admin_only: bool = False,
+                roles: Optional[Sequence[str]] = None) -> None:
         row = tk.Frame(self.nav_frame, cursor="hand2")
         bar = tk.Frame(row, width=3)
         bar.pack(side=tk.LEFT, fill=tk.Y)
         icon_lbl = tk.Label(row, text=icon, font=self.fonts["icon"], width=2, anchor="center")
-        icon_lbl.pack(side=tk.LEFT, padx=(14, 6), pady=8)
+        icon_lbl.pack(side=tk.LEFT, padx=(14, 6), pady=5)
         text_lbl = tk.Label(row, text=title, font=self.fonts["nav"], anchor="w")
         text_lbl.pack(side=tk.LEFT, fill=tk.X, expand=True)
         row.pack(fill=tk.X, padx=10, pady=1)
-        item = {"row": row, "bar": bar, "icon": icon_lbl, "text": text_lbl, "admin_only": admin_only, "hover": False}
+        item = {"row": row, "bar": bar, "icon": icon_lbl, "text": text_lbl, "admin_only": admin_only,
+                "roles": tuple(roles) if roles else None, "hover": False}
         self.nav_items[key] = item
         for w in (row, icon_lbl, text_lbl):
             w.bind("<Button-1>", lambda _e, k=key: self.show_page(k))
@@ -1566,13 +1572,14 @@ class ResourceOptimizerApp:
             item["icon"].configure(bg=bg, fg=p["primary"] if active else fg)
             item["text"].configure(bg=bg, fg=fg, font=self.fonts["body_bold"] if active else self.fonts["nav"])
 
-    def add_page(self, key: str, title: str, icon: str, builder: Callable[[tk.Misc], Any], admin_only: bool = False) -> Any:
+    def add_page(self, key: str, title: str, icon: str, builder: Callable[[tk.Misc], Any], admin_only: bool = False,
+                 roles: Optional[Sequence[str]] = None) -> Any:
         """Register a page. ``builder(parent)`` must return a widget; if it has a
         ``refresh()`` method it is called whenever the page is shown."""
         page = builder(self.content)
         page.grid(row=0, column=0, sticky="nsew")
         self.pages[key] = page
-        self.add_nav(key, title, icon, admin_only)
+        self.add_nav(key, title, icon, admin_only, roles)
         self._update_nav_visibility()
         return page
 
@@ -1586,6 +1593,9 @@ class ResourceOptimizerApp:
         from .planner_gui import PLANNER_ICON, PlannerPage  # imported here: planner_gui imports this module
 
         self.add_page("planner", "Study Planner", PLANNER_ICON, lambda m: PlannerPage(m, self))
+        from .teaching_gui import TEACHING_ICON, TeachingPage  # imported here: teaching_gui imports this module
+
+        self.add_page("teaching", "Faculty", TEACHING_ICON, lambda m: TeachingPage(m, self))
         self.add_page("bookings", "Bookings", ICONS["bookings"], lambda m: BookingsPage(m, self))
         self.add_page("matcher", "Hardware Matcher", ICONS["matcher"], lambda m: MatcherPage(m, self))
         self.add_page("forecast", "Forecast", ICONS["forecast"], lambda m: ForecastPage(m, self))
@@ -1597,9 +1607,16 @@ class ResourceOptimizerApp:
     def _is_admin(self) -> bool:
         return (self.current_user or {}).get("role") == "Administrator"
 
+    def _nav_allowed(self, key: str) -> bool:
+        item = self.nav_items.get(key, {})
+        if item.get("admin_only") and not self._is_admin():
+            return False
+        roles = item.get("roles")
+        return not roles or (self.current_user or {}).get("role") in roles
+
     def _update_nav_visibility(self) -> None:
         for key, item in self.nav_items.items():
-            visible = not item["admin_only"] or self._is_admin()
+            visible = self._nav_allowed(key)
             if visible:
                 item["row"].pack(fill=tk.X, padx=10, pady=1)
             else:
@@ -1613,7 +1630,7 @@ class ResourceOptimizerApp:
     def show_page(self, key: str) -> None:
         if key not in self.pages:
             key = "dashboard"
-        if self.nav_items.get(key, {}).get("admin_only") and not self._is_admin():
+        if not self._nav_allowed(key):
             key = "dashboard"
         self.current_page = key
         page = self.pages[key]
@@ -1650,7 +1667,9 @@ class ResourceOptimizerApp:
         initials = "".join(part[0] for part in name.split(" (")[0].split()[:2]).upper() or "?"
         self.avatar.configure(text=initials)
         self.user_name_var.set(name)
-        self.user_role_var.set(user.get("role", ""))
+        from .people import role_label
+
+        self.user_role_var.set(role_label(user.get("role", "")))
         if self.on_sign_out is None:
             self.user_combo["values"] = [self._user_label(u) for u in self.users()]
             self.user_var.set(self._user_label(user))

@@ -96,10 +96,15 @@ def upgrade_sample_install(db) -> Dict[str, int]:
     if not has_sample_rooms(db):
         return {}
     if is_populated(db):
-        # Sample installs from before the Security Center get a sign-in history.
+        # Sample installs from before the Security Center get a sign-in history,
+        # and ones from before the teaching portal get office hours and faculty profiles.
         from .security_seed import seed_sign_in_history
+        from .teaching import seed_sample_offer, seed_sample_teaching
 
-        return seed_sign_in_history(db)
+        counts = seed_sign_in_history(db)
+        counts = dict(counts or {}, office_hours=seed_sample_teaching(db))
+        seed_sample_offer(db)
+        return counts
     with db._lock:
         courses = db.conn.execute("SELECT COUNT(*) FROM courses").fetchone()[0]
     if not courses:
@@ -232,6 +237,13 @@ def populate_campus(db, today: Optional[datetime.date] = None, seed: int = 305) 
     from .security_seed import seed_sign_in_history
 
     counts.update(seed_sign_in_history(db, seed=seed))
+    # Teaching portal: student IDs/emails, faculty titles, offices and office hours, one sample offer.
+    from .people import ensure_schema
+    from .teaching import seed_sample_offer, seed_sample_teaching
+
+    ensure_schema(db)
+    counts["office_hours"] = seed_sample_teaching(db, seed=seed)
+    seed_sample_offer(db)
     with db._lock:
         db.conn.execute(
             "INSERT INTO audit_logs (event_type, booking_id, facility_id, user_id, details) VALUES (?, 0, 0, 0, ?)",

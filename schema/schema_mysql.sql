@@ -193,3 +193,50 @@ CREATE TABLE IF NOT EXISTS password_history (
     changed_at DATETIME NOT NULL,
     FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
+
+-- Added by app/people.py: sign-up identity, faculty profile, promotions, teaching.
+ALTER TABLE users
+    ADD COLUMN email VARCHAR(190) NULL UNIQUE,
+    ADD COLUMN university_id VARCHAR(16) NULL UNIQUE,
+    ADD COLUMN title VARCHAR(20) NOT NULL DEFAULT '',
+    ADD COLUMN department VARCHAR(120) NOT NULL DEFAULT '',
+    ADD COLUMN office VARCHAR(120) NOT NULL DEFAULT '',
+    ADD COLUMN phone VARCHAR(20) NOT NULL DEFAULT '',
+    ADD COLUMN signup_status ENUM('pending', 'approved') NULL,
+    ADD COLUMN created_at DATETIME NULL;
+
+CREATE TABLE IF NOT EXISTS role_offers (
+    offer_id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    from_role ENUM('Student', 'Faculty', 'Administrator') NOT NULL,
+    to_role ENUM('Student', 'Faculty', 'Administrator') NOT NULL,
+    message VARCHAR(255) NOT NULL DEFAULT '',
+    offered_by INT NULL,
+    offered_by_name VARCHAR(160) NOT NULL DEFAULT '',
+    status ENUM('Pending', 'Accepted', 'Declined', 'Withdrawn', 'Expired') NOT NULL DEFAULT 'Pending',
+    created_at DATETIME NOT NULL,
+    expires_at DATETIME NOT NULL,
+    responded_at DATETIME NULL,
+    response_note VARCHAR(255) NOT NULL DEFAULT '',
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS course_instructors (
+    course_id INT NOT NULL,
+    user_id INT NOT NULL,
+    PRIMARY KEY (course_id, user_id),
+    FOREIGN KEY (course_id) REFERENCES courses(course_id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS office_hours (
+    office_hour_id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    weekday TINYINT NOT NULL,
+    start_time CHAR(5) NOT NULL,
+    end_time CHAR(5) NOT NULL,
+    location VARCHAR(120) NOT NULL DEFAULT '',
+    mode ENUM('In person', 'Online', 'In person or online') NOT NULL DEFAULT 'In person',
+    note VARCHAR(255) NOT NULL DEFAULT '',
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB;

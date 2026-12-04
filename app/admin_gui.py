@@ -189,6 +189,9 @@ class SignInScreen:
 
     def __init__(self, root: tk.Tk, db: ResourceDatabase, accounts: AccountService, palette: Dict[str, str]):
         self.root, self.db, self.accounts, self.palette = root, db, accounts, palette
+        from .people import PeopleService
+
+        self.people = PeopleService(accounts)
         self.user: Optional[Dict[str, Any]] = None
         self.done = tk.BooleanVar(master=root, value=False)
         self.fonts = ui.build_fonts(root)
@@ -290,10 +293,18 @@ class SignInScreen:
             else:
                 self._after_password(user, v["password"])
 
+        signup = self.people.signup_open()
         self._form("Sign in", notice or "Use your university account to book labs and study rooms.",
                    [("username", "Username", "entry", ()), ("password", "Password", "password", ())],
-                   "Sign in", submit, values={"username": username}, focus_key="password" if username else None)
-        self.footer.configure(text="Forgot your password? Ask an administrator to reset it.")
+                   "Sign in", submit, values={"username": username}, focus_key="password" if username else None,
+                   secondary=("New here? Create an account", self.show_sign_up) if signup else None)
+        self.footer.configure(text="Forgot your password? Ask an administrator to reset it."
+                                   + ("" if signup else " New accounts are created by an administrator."))
+
+    def show_sign_up(self) -> None:
+        from .people_gui import show_sign_up
+
+        show_sign_up(self, self.people)
 
     def _after_password(self, user: Dict[str, Any], password: str) -> None:
         if user["must_change_password"]:
@@ -385,7 +396,7 @@ class _AdminPage(ui.Page):
         self.search_var = tk.StringVar(master=self)
         self.search_var.trace_add("write", lambda *_: self.refresh())
         ttk.Label(bar, text=ui.ICONS["search"], style="PageMuted.TLabel").pack(side=tk.LEFT, padx=(0, 6))
-        ttk.Entry(bar, textvariable=self.search_var, width=30).pack(side=tk.LEFT, ipady=3)
+        ttk.Entry(bar, textvariable=self.search_var, width=22).pack(side=tk.LEFT, ipady=3)
         card = self.card()
         card.pack(fill=tk.BOTH, expand=True)
         self.tree = ui.make_tree(app, card, self.columns, height=16, stretch_col=self.stretch_col)
@@ -523,15 +534,17 @@ class RoomsPage(_AdminPage):
 
 class UsersPage(_AdminPage):
     title = "Users"
-    subtitle = "Create accounts, change roles, reset passwords or disable access."
-    columns = (("Username", 130), ("Full name", 240), ("Role", 120), ("Status", 90), ("Last sign-in", 160),
-               ("Password", 110), ("2-step", 70))
+    subtitle = ("Create accounts, offer promotions (they start when the person accepts), reset passwords "
+                "or disable access.")
+    columns = (("Username", 130), ("Full name", 220), ("Role", 150), ("Status", 120), ("University ID", 100),
+               ("Email", 200), ("Last sign-in", 150), ("Password", 100), ("2-step", 60))
     stretch_col = "Full name"
     key_field = "user_id"
 
     def __init__(self, master: tk.Misc, app: "ui.ResourceOptimizerApp", accounts: AccountService):
         super().__init__(master, app, accounts)
         self.more_btn = self.button("Security ▾", self.more_menu)
+        self.button("★ Promote", self.offer_promotion)
         self._toggle_btn = self.button(self.disable_text, self.toggle)
         self.button("Reset password", self.reset_password)
         self.button("Edit", self.edit)
@@ -582,24 +595,58 @@ class UsersPage(_AdminPage):
             return "Must change" if u["must_change_password"] else "Set"
 
         def status(u: Dict[str, Any]) -> str:
+            if u.get("signup_status") == "pending":
+                return "Awaiting approval"
+            if u.get("offer"):
+                return "Offer: " + u["offer"]
             if not u["is_active"]:
                 return "Disabled"
             return "Locked" if u.get("locked") else "Active"
 
-        self.show(self.accounts.list_users(self.actor), lambda u: (
-            u["username"], u["full_name"], u["role"], status(u),
-            u["last_login"] or "Never", pw_state(u), "On" if u.get("totp_enabled") else "Off"))
+        from .people import role_label
+
+        people = self.people
+        users = people.list_people(self.actor)
+        offers = {o["user_id"]: o["to_role"] for o in people.list_offers(self.actor, "Pending")}
+        for u in users:
+            u["offer"] = offers.get(u["user_id"])
+        self.show(users, lambda u: (
+            u["username"], u["full_name"], role_label(u["role"]), status(u), u.get("university_id") or "",
+            u.get("email") or "", u["last_login"] or "Never", pw_state(u), "On" if u.get("totp_enabled") else "Off"))
+
+    @property
+    def people(self) -> Any:
+        from .people_gui import _people
+
+        return _people(self.app)
+
+    def offer_promotion(self) -> None:
+        from .people import role_label
+        from .people_gui import offer_promotion
+
+        user = self.selected()
+        if user and offer_promotion(self.app, self.people, user):
+            self.changed(f"Offer sent. {user['full_name']} stays {role_label(user['role'])} until they accept.")
 
     def add(self) -> None:
         def submit(v: Dict[str, Any]) -> None:
             if v["password"] != v["confirm"]:
                 raise ValidationError("The two passwords don't match.")
-            self.accounts.create_user(self.actor, v["username"], v["full_name"], v["role"], v["password"],
-                                      must_change_password=v["must_change"])
+            user = self.accounts.create_user(self.actor, v["username"], v["full_name"], v["role"], v["password"],
+                                             must_change_password=v["must_change"])
+            if v["email"] or v["university_id"]:
+                try:
+                    self.people.update_profile(self.actor, user["user_id"], email=v["email"],
+                                               university_id=v["university_id"])
+                except _USER_ERRORS:
+                    self.accounts.conn.execute("DELETE FROM users WHERE user_id = ?", (user["user_id"],))
+                    raise
 
         self.form("Add user",
                   [("full_name", "Full name", "entry", ()), ("username", "Username", "entry", ()),
-                   ("role", "Role", "combo", ROLES), ("password", "Temporary password", "password", ()),
+                   ("role", "Role", "combo", ROLES), ("university_id", "University ID (optional)", "entry", ()),
+                   ("email", "Email (optional)", "entry", ()),
+                   ("password", "Temporary password", "password", ()),
                    ("confirm", "Confirm password", "password", ()),
                    ("must_change", "Ask for a new password at first sign-in", "check", ())],
                   {"role": "Student", "must_change": True}, submit, "Create user", "User created")
@@ -607,12 +654,17 @@ class UsersPage(_AdminPage):
     def edit(self) -> None:
         user = self.selected()
         if user:
+            def submit(v: Dict[str, Any]) -> None:
+                self.people.update_profile(self.actor, user["user_id"], email=v["email"],
+                                           university_id=v["university_id"], department=v["department"])
+                self.accounts.update_user(self.actor, user["user_id"], full_name=v["full_name"], role=v["role"])
+
             self.form(f"Edit {user['username']}",
                       [("username", "Username", "entry", ()), ("full_name", "Full name", "entry", ()),
-                       ("role", "Role", "combo", ROLES)], user,
-                      lambda v: self.accounts.update_user(self.actor, user["user_id"], full_name=v["full_name"],
-                                                          role=v["role"]),
-                      success="User updated", readonly=("username",))
+                       ("role", "Role", "combo", ROLES), ("university_id", "University ID", "entry", ()),
+                       ("email", "Email", "entry", ()), ("department", "Department", "entry", ())], user, submit,
+                      success="User updated", readonly=("username",),
+                      intro="To give someone a higher role, use Offer promotion: it starts when they accept.")
 
     def reset_password(self) -> None:
         user = self.selected()
@@ -701,3 +753,7 @@ def add_admin_pages(app: "ui.ResourceOptimizerApp", accounts: AccountService) ->
 
     app.add_page("security", "Security", SECURITY_ICON, lambda m: SecurityCenterPage(m, app, accounts),
                  admin_only=True)
+    from .people_gui import ACCOUNTS_ICON, AccountRequestsPage, _people
+
+    app.add_page("accounts", "Sign-ups & Offers", ACCOUNTS_ICON,
+                 lambda m: AccountRequestsPage(m, app, _people(app)), admin_only=True)

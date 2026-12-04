@@ -19,6 +19,9 @@ from . import sessions as sec
 
 ROLES = ("Student", "Faculty", "Administrator")
 ADMIN_ROLE = "Administrator"
+TEACHER_ROLE = "Faculty"  # the Dr./teacher role (see app/people.py)
+# Higher roles are only given with the person's consent (app/people.py role offers).
+ROLE_RANK = {"Student": 0, "Faculty": 1, "Administrator": 2}
 FACILITY_TYPES = ("Computer Lab", "Study Room", "AI Research Lab", "Hardware Workshop")
 DISPLAY_PANELS = ("IPS", "OLED", "TN", "VA")
 
@@ -199,6 +202,9 @@ class AccountService:
             if not security.verify_password(password or "", row["password_hash"]):
                 self._register_failure(row, f"Failed sign-in for '{username}'", "Wrong password")
                 raise AuthError(generic)
+            if "signup_status" in row.keys() and row["signup_status"] == "pending":
+                raise AuthError("Your faculty account is waiting for an administrator to approve it. "
+                                "You'll be able to sign in once it's approved.")
             if not row["is_active"]:
                 self.security.on_disabled_sign_in(username, row["user_id"])
                 raise AuthError("This account is disabled. Contact an administrator.")
@@ -466,6 +472,10 @@ class AccountService:
                 raise ValidationError("Full name is required.")
             if new_role not in ROLES:
                 raise ValidationError(f"Role must be one of: {', '.join(ROLES)}.")
+            if (ROLE_RANK.get(new_role, 0) > ROLE_RANK.get(row["role"], 0) and row["password_hash"]
+                    and user_id != admin["user_id"]):
+                raise ValidationError(f"A promotion to {new_role} needs {row['full_name']}'s consent. Use "
+                                      "'Offer promotion': the new role starts when they accept it.")
             losing_admin = row["role"] == ADMIN_ROLE and row["is_active"] and (new_role != ADMIN_ROLE or not new_active)
             if losing_admin and user_id == admin["user_id"]:
                 raise ValidationError("You can't remove your own administrator access or disable your own account.")
