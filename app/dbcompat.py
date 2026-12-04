@@ -313,6 +313,9 @@ class PgCursor:
 
     def execute(self, sql: str, params: Sequence[Any] = ()) -> "PgCursor":
         params = tuple(params) if not isinstance(params, dict) else params
+        m = re.match(r"\s*(SAVEPOINT|RELEASE)(?:\s+SAVEPOINT)?\s+(\w+)\s*;?\s*$", sql, re.I)
+        if m:
+            return self._savepoint(m.group(1).upper(), m.group(2))
         if re.match(r"\s*UPDATE\s+OR\s+IGNORE\b", sql, re.I):
             return self._update_or_ignore(re.sub(r"^\s*UPDATE\s+OR\s+IGNORE\b", "UPDATE", sql, flags=re.I), params)
         pg_sql, returning = self.connection.translator.translate(sql, params=True, named=isinstance(params, dict))
@@ -336,6 +339,23 @@ class PgCursor:
             if returning:
                 self.lastrowid = self._rows[0][0] if self._rows else None
                 self._rows, self.description = [], None
+        return self
+
+    def _savepoint(self, verb: str, name: str) -> "PgCursor":
+        """SQLite lets SAVEPOINT start a transaction and RELEASE of that savepoint commit it."""
+        conn = self.connection
+        with conn._lock:
+            if verb == "SAVEPOINT":
+                if not conn.in_transaction:
+                    conn.raw.execute("BEGIN")
+                    conn._outer_savepoints.add(name.lower())
+                conn.raw.execute(f"SAVEPOINT {name}")
+            else:
+                conn.raw.execute(f"RELEASE SAVEPOINT {name}")
+                if name.lower() in conn._outer_savepoints:
+                    conn._outer_savepoints.discard(name.lower())
+                    if conn.in_transaction:
+                        conn.raw.execute("COMMIT")
         return self
 
     def _update_or_ignore(self, sql: str, params: Any) -> "PgCursor":
@@ -411,6 +431,7 @@ class PgConnection:
         self.raw = psycopg.connect(url, autocommit=True)
         self._lock = threading.RLock()
         self.row_factory = None
+        self._outer_savepoints: set = set()
         self.translator = Translator()
         self.schema = schema
         if schema:

@@ -1371,8 +1371,8 @@ class LearningService:
         self._require_manager(actor, course_id)
         rows = self._rows(
             "SELECT s.session_id, s.class_date, s.time_slot, s.opened_at, s.closes_at, "
-            "SUM(r.status = 'Present') AS present, SUM(r.status = 'Late') AS late, "
-            "SUM(r.status = 'Absent') AS absent, SUM(r.status = 'Excused') AS excused "
+            "SUM(CASE WHEN r.status = 'Present' THEN 1 ELSE 0 END) AS present, SUM(CASE WHEN r.status = 'Late' THEN 1 ELSE 0 END) AS late, "
+            "SUM(CASE WHEN r.status = 'Absent' THEN 1 ELSE 0 END) AS absent, SUM(CASE WHEN r.status = 'Excused' THEN 1 ELSE 0 END) AS excused "
             "FROM attendance_sessions s LEFT JOIN attendance_records r ON r.session_id = s.session_id "
             "WHERE s.course_id = ? GROUP BY s.session_id ORDER BY s.class_date DESC, s.time_slot DESC", (course_id,))
         now = fmt_ts(self.now())
@@ -1412,7 +1412,7 @@ class LearningService:
         held_total = (self._one("SELECT COUNT(*) AS n FROM attendance_sessions WHERE course_id = ? AND opened_at <= ?",
                                 (course_id, now)) or {"n": 0})["n"]
         rows = self._rows(
-            "SELECT r.user_id, SUM(a.status = 'Absent') AS absent, SUM(a.status = 'Excused') AS excused, "
+            "SELECT r.user_id, SUM(CASE WHEN a.status = 'Absent' THEN 1 ELSE 0 END) AS absent, SUM(CASE WHEN a.status = 'Excused' THEN 1 ELSE 0 END) AS excused, "
             "COUNT(a.session_id) AS recorded FROM registrations r LEFT JOIN attendance_records a "
             "ON a.student_id = r.user_id AND a.session_id IN (SELECT session_id FROM attendance_sessions "
             "WHERE course_id = ? AND opened_at <= ?) WHERE r.course_id = ? GROUP BY r.user_id", (course_id, now, course_id))

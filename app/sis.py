@@ -1473,7 +1473,7 @@ class SisService:
                           COUNT(*) AS n
                    FROM registrations r JOIN sis_exams e ON e.term_id = r.term_id AND e.course_code = r.course_code
                    JOIN users u ON u.user_id = r.user_id WHERE r.term_id = ?
-                   GROUP BY r.user_id, e.exam_date, e.time_slot HAVING n > 1""", (term_id,)).fetchall()
+                   GROUP BY r.user_id, u.full_name, e.exam_date, e.time_slot HAVING COUNT(*) > 1""", (term_id,)).fetchall()
         return [dict(r) for r in rows]
 
     def my_exams(self, user: Dict[str, Any], term_id: int) -> List[Dict[str, Any]]:
