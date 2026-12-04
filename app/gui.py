@@ -1599,6 +1599,9 @@ class ResourceOptimizerApp:
         from .teaching_gui import TEACHING_ICON, TeachingPage  # imported here: teaching_gui imports this module
 
         self.add_page("teaching", "Faculty", TEACHING_ICON, lambda m: TeachingPage(m, self))
+        from .sis_gui import add_sis_page  # imported here: sis_gui imports this module
+
+        add_sis_page(self)
         self.add_page("bookings", "Bookings", ICONS["bookings"], lambda m: BookingsPage(m, self))
         self.add_page("matcher", "Hardware Matcher", ICONS["matcher"], lambda m: MatcherPage(m, self))
         self.add_page("forecast", "Forecast", ICONS["forecast"], lambda m: ForecastPage(m, self))

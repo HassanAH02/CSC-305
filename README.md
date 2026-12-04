@@ -17,43 +17,19 @@ This lab teaching Python programming in the context of AI development — data h
 | [lab02](./lab02) | Python 2 & Your First Module | 2 |
 | [lab03](lab03.ipynb) | Environments, Project Structure & Reliable | 3 |
 
-## ARTI 303 Final Project: Smart Campus Occupancy Intelligence
-
-**Start here for the ARTI 303 final project: [`arti303_project/`](./arti303_project).**
-
-An AI application (Sustainability topic) that detects whether a room is really in use from environmental sensors
-(UCI Occupancy Detection dataset, CC BY 4.0), with a Streamlit app, and joins the result with the CSC 305 booking
-system below to find ghost bookings and wasted energy.
-
-| Deliverable | Link |
-|---|---|
-| Source code, `app.py`, modules, `requirements.txt`, config example, sample data, tests | [`arti303_project/`](./arti303_project) · [README and run steps](./arti303_project/README.md) |
-| Project report (PDF) | [`arti303_project/docs/ARTI303_Project_Report.pdf`](./arti303_project/docs/ARTI303_Project_Report.pdf) |
-| AI usage report | [`arti303_project/docs/AI_Usage_Report.md`](./arti303_project/docs/AI_Usage_Report.md) |
-| Presentation (PPTX) | [`arti303_project/docs/ARTI303_Presentation.pptx`](./arti303_project/docs/ARTI303_Presentation.pptx) |
-
-```
-cd arti303_project
-pip install -r requirements.txt
-python scripts/run_pipeline.py     # data workflow + training + evaluation
-streamlit run app.py               # Streamlit app
-pytest                             # tests
-```
-
-Team (Group 5MA2, Team 6): Hassan Adnan ALHashim, Anas Almaghshi, Mishary Al-Khalb, Hilan Alajmi, Turki Al Sugair, Salman Al Safwan.
-
 ## Smart University Resource Optimizer (CSC 305, Group 5MA2 Team 6)
 
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/HassanAH02/CSC-305?quickstart=1)
 
 **Try it in your browser, no download:** click the badge above (or *Code > Codespaces > Create codespace*), wait for it to build, then open the **Desktop (app)** port (6080) from the *Ports* tab and click **Connect**. The app is already running there. Details in [.devcontainer/README.md](.devcontainer/README.md).
 
-A desktop app for booking university labs and study rooms: plain-English search (NL2SQL), conflict-free booking with role-based cancel rights, GPU/display hardware matching, peak-load forecasting and an SQL-trigger audit log. Python 3.10+, standard library only (Tkinter + SQLite).
+A desktop and web app for booking university labs and study rooms: plain-English search (NL2SQL), conflict-free booking with role-based cancel rights, GPU/display hardware matching, peak-load forecasting and an SQL-trigger audit log. Python 3.10+; the desktop app uses the standard library only (Tkinter + SQLite), the web version adds Flask.
 
 ```
 python -m app                  # open the desktop app (Windows, macOS, Linux)
 python -m app --self-test      # headless 8-suite check
 python -m app --db my.db       # use a specific database file
+python -m app --web            # web version on http://127.0.0.1:8000 (pip install -e ".[web]" first)
 python -m pytest               # full test suite (pip install -e ".[dev]" first)
 ```
 
@@ -132,6 +108,44 @@ Administrators get the same portal for any teacher they pick, plus *Assign a sec
 
 For developers: the teacher role is `Faculty` (`app.accounts.TEACHER_ROLE`). `course_instructors` links faculty accounts to sections (filled from the Blackboard instructor names, editable by admins) and `TeachingService.teaches(user_id, course_id)` / `sections(user_id)` in `app/teaching.py` are the checks other modules should use. New columns on `users`: `email`, `university_id`, `title`, `department`, `office`, `phone`, `signup_status`, `created_at`; new tables `role_offers`, `course_instructors` and `office_hours`.
 
+### Student Records: registration, transcript, fees and exams (like the IAU student system)
+
+![Student Records: registration with seats and waitlists](docs/screenshots/records_registration.png)
+
+A **Student Records** page in the sidebar is the registrar's system (`app/sis.py`, screens in `app/sis_gui.py`). What you see depends on who signs in:
+
+**Students**
+
+* **Overview**: cumulative GPA, academic standing, credits earned and this term's credits against your limit, balance due, holds that block registration, your next final exams, the registration calendar of each term and notifications (a seat opened, a request was decided, a grade was published, a payment arrived).
+* **Registration**: every section of the term with its schedule, room, instructor, **seats left** and **waitlist**. *Add course* checks the registration period, holds, prerequisites, clashes with your timetable and your credit limit (21, 14 on academic warning, 24 with an approved overload). A full section puts you on its **waitlist**; when someone drops, or the registrar adds seats, the first student who still fits is registered automatically and notified. You can drop freely during *Registration* and *Add / drop*; after that the button becomes **Withdraw (W)** until the withdrawal deadline. The Study Planner's auto-registration follows the same rules.
+* **Transcript**: every term with its courses, grades, points, **term GPA**, **cumulative GPA** and standing, on the Saudi 5-point scale (A+ 5.0, A 4.75, B+ 4.5, B 4.0, C+ 3.5, C 3.0, D+ 2.5, D 2.0, F 1.0). W and IP don't count; a repeated course counts its latest grade. Standing: Excellent (4.5+), Very good (3.75+), Good (2.75+), Pass (2.0+), **Academic warning** below 2.0; three warnings in a row put an academic hold on registration. A term GPA of 4.5+ with 12+ credits makes the honours list. *Open printable transcript* opens it in your browser to print or save as PDF.
+* **Degree audit**: your official study plan grouped into University requirements, Mathematics and science, College requirements, Major requirements, Major electives and Co-op / graduation project, with each course done, in progress or remaining, the percentage complete and the expected graduation term.
+* **Fees** (simulated, no money moves): tuition by fee category (government sponsored: no tuition; self-funded parallel program: SAR 1,100 per credit hour; international scholarship: covered), the student services fee and lab fees, recalculated when you add or drop in the add / drop week. Pay by Mada, Visa / Mastercard (the card is checked and only the last 4 digits are kept; try `4111 1111 1111 1111`), Apple Pay, SADAD or bank transfer and get a receipt number. An unpaid balance after the due date is a **financial hold**.
+* **Requests**: absence excuse, make-up exam and grade appeal go to the course instructor; course withdrawal, term withdrawal, credit overload, change of program, exam conflict and official transcript go to the registrar. Attach a document, follow the status, cancel while it waits. Approved withdrawals give a W at once, an overload raises the limit to 24 and a change of program switches your study plan.
+* **Exams**: your final exam timetable with dates, times and rooms.
+
+**Instructors (Dr. / teacher accounts)**
+
+* **Final grades**: your sections and class lists. Type a total out of 100 (the letter follows the scale) or a grade such as DN (denied for absence) or IC, or **Import from LMS** to take the totals from a gradebook, then **Submit to registrar**. Published grades can only be changed by the registrar (after a grade appeal).
+* **Requests to review**: the absence excuses, make-up exams and grade appeals of your own students, to approve or reject with a note.
+* **Exams**: the final exams of your courses.
+
+**Registrar** (the `registrar` account and administrators)
+
+* Pick any student at the top to see and act on their registration (no period or prerequisite limits), transcript, audit, fees (add a charge, fine, waiver or refund, change the fee category) and requests; a list of every student with a balance, overdue first.
+* **Grades**: the grade status of every section (not started, entered, submitted, published). **Publish** makes grades visible, updates GPAs, notifies students and feeds passed courses into the Study Planner's prerequisites.
+* **Inbox**: every request, with approve / reject.
+* **Exams**: **Generate timetable** places every course's final exam in the exam weeks (Sunday to Thursday, three sittings a day) so no student has two exams at once and as few as possible have two in a day, in rooms with enough seats; move an exam (clashes are reported), publish or hide it.
+* **Calendar & seats**: the dates of registration, add / drop, withdrawal, final exams and grade submission for each term (defaults follow the term dates), and the sections that are full or have a waitlist. *Set seats…* on the Registration tab changes a section's limit.
+
+The sample campus gets a full record: every student's past terms with grades (a few repeated or withdrawn courses and three students on academic warning), fee categories, charges and payments for every term (some overdue, with late fees), early registration for next term with full sections and waitlists, draft and submitted grades in some sections, about 25 requests waiting or decided, and a published final exam timetable. An LMS gradebook can supply final totals through `app.sis.register_grade_source(name, fn)` or a module `app/lms.py` with `final_totals(db, course_id)`. AI Search never reads grades, fees, payments or requests. The tables are also in `schema/schema_mysql.sql`.
+
+![Transcript](docs/screenshots/records_transcript.png)
+![Degree audit, dark mode](docs/screenshots/records_degree_audit_dark.png)
+![Fees and payments](docs/screenshots/records_fees.png)
+![Registrar: requests inbox](docs/screenshots/records_requests_inbox.png)
+![Registrar: final exam timetable](docs/screenshots/records_exams.png)
+
 ### Blackboard courses and the two-term calendar
 
 The university year has two terms, **First Semester** (late August to early January) and **Second Semester** (mid January to the end of May). Classes run Sunday to Thursday.
@@ -144,25 +158,6 @@ The university year has two terms, **First Semester** (late August to early Janu
 * The Dashboard counts today's classes and lists them in today's schedule.
 
 ![Courses & Terms](docs/screenshots/courses_terms.png)
-
-### My Courses: Blackboard-style course pages
-
-The **My Courses** page gives every course section a course page, like Blackboard Learn, inside the app. Students see the sections they are registered in, instructors (Faculty) see the sections they teach, and administrators see every section (and can add extra teaching staff to a section). Each course has seven tabs:
-
-* **Announcements** from the instructor, with pinning.
-* **Content**: the syllabus and lecture files by week, links (e.g. recordings) and notes. Files are stored in the database, open in the default app and can be saved; instructors upload files, and can hide an item until it is ready.
-* **Discussions**: threads with replies. Instructors can pin, lock and delete threads.
-* **Assignments**: instructions, an attached brief, a due date, a late window and a penalty per late day. Students attach a file and/or type an answer and can resubmit until it is graded. Instructors grade each student with a score and written feedback in one window (**Save and next**), including paper hand-ins and zero for missing work.
-* **Quizzes & Exams**: quizzes, a midterm and a final with an opening window, a time limit with a countdown (it submits itself at zero), and multiple-choice, true/false and short-answer questions. Multiple-choice and true/false are marked at once; short answers wait for the instructor in **Attempts and marking**. Correct answers are shown after the quiz closes.
-* **Grades**: students see every mark, the feedback, their running total and letter grade on the IAU scale (A+ 95, A 90, B+ 85, B 80, C+ 75, C 70, D+ 65, D 60). Instructors get a **grade centre** with every student against every item, the total, letter and absence, with CSV export and editable category weights (assignments, labs, project, quizzes, midterm, final; 100% in total).
-* **Attendance** with **QR check-in**: the instructor presses **Start QR check-in** and shows the window on the projector. Students scan the QR code with their phone and paste the text, or type the 6-digit code, under **Check in to class**. The code changes every 30 seconds, so a photo sent to a friend at home stops working, and after 10 minutes students are marked Late. The register can be edited (e.g. Excused). Absence of 15% shows a warning and 25% means the student is denied the final exam (**DN**), shown in the grade centre too.
-
-The left column lists the courses and a **To do** list (due assignments, open quizzes; for instructors, work waiting to be graded). The sample data gives every current-term section a full term: weekly lecture PDFs, announcements, discussions with replies, graded assignments with feedback, an assignment and the final project still open, quizzes and a midterm with marked attempts, a quiz open now, a scheduled final exam and the attendance of every class so far. Existing sample databases get this content the next time the app starts. Code: `app/learning.py` (rules and permissions), `app/learning_gui.py` (page and windows), `app/learning_seed.py` (sample content).
-
-![My Courses: a student's grades](docs/screenshots/learning_student_grades.png)
-![Grade centre (dark theme)](docs/screenshots/learning_grade_centre.png)
-![QR check-in](docs/screenshots/learning_qr_checkin.png)
-![Taking a quiz](docs/screenshots/learning_quiz.png)
 
 ### Study Planner: AI course registration and a plan for every year
 
@@ -225,6 +220,57 @@ The floor plans are a schematic drawn after the web map (`app/campus_plan.py`); 
 ![Campus map, second floor](docs/screenshots/map_floor2.png)
 ![Campus map, third floor](docs/screenshots/map_floor3.png)
 
+### Web version (browser and phone)
+
+![Web dashboard](docs/screenshots/web_dashboard.png)
+
+The whole app also runs as a website, so students, teachers and administrators can use it from any browser or phone without installing anything. It uses the same services and the same database as the desktop app, so both can run side by side.
+
+**Run it on your computer (Windows, macOS or Linux):**
+
+```
+pip install -e ".[web]"          # Flask + waitress, once
+python -m app --web              # then open http://127.0.0.1:8000
+```
+
+The first visit asks you to create the administrator account and can add the sample campus (rooms, courses, about 200 students and teachers, bookings). Everyone else signs in with the accounts the administrator creates. To let other devices on your network (your phone, classmates) open it, run `python -m app --web --host 0.0.0.0` and browse to `http://<your-computer's-IP>:8000`. Other options: `--port 8080`, `--db my.db`, `--threads 16`.
+
+**Pages:** sign-in with 2-step verification, dashboard (bookings, today's classes, AI room-demand forecast, notifications), Book a room (hardware matcher with one-click free slots), Timetable (every room by slot, click a free slot to book), Courses, Study planner (registration, plan to graduation, passed courses, advisor chat), AI search, Campus map (floor plans, search, nearest places and directions), My account (e-mail, language, 2-step setup with QR code, sessions), and for administrators Users, Rooms, Time slots, All bookings, Audit log and the Security Center.
+
+* **Phones and tablets:** the layout adapts to small screens with a slide-out menu and a bottom bar; it can be added to the home screen.
+* **Arabic and English:** the ع / EN button (or the browser's language) switches the interface, with a full right-to-left layout in Arabic. Messages that come from the back-end services are still in English.
+* **Dark and light themes**, remembered per browser.
+* **Notifications:** booking confirmations, a booking cancelled by an administrator, registration changes, role changes, password resets and Security Center alerts appear under the bell. Users who add an e-mail address in *My account* can get them by e-mail too.
+* **Security:** the same accounts, lockout, password policy and 2-step verification as the desktop app; every web sign-in shows up in the Security Center with its browser and IP address, administrators can sign a web session out, and the idle-timeout policy signs inactive browsers out. Forms are protected against CSRF, cookies are HttpOnly and SameSite, and pages send strict security headers.
+
+**PostgreSQL instead of the SQLite file.** For many users, run the app on a PostgreSQL server; the tables are created on first start:
+
+```
+pip install -e ".[web,postgres]"
+python -m app --web --db postgresql://user:password@localhost:5432/university
+```
+
+`app/dbcompat.py` lets every existing service run unchanged on PostgreSQL by translating the SQLite statements, and the whole test suite runs against PostgreSQL in CI. `SURO_DB_URL` can hold the URL instead of `--db`. The desktop app accepts the same URL.
+
+**Settings for a real server** (environment variables):
+
+| Variable | Use |
+|---|---|
+| `SURO_SECRET_KEY` | Long random string that signs the session cookies (otherwise one is generated in `~/.smart_university_optimizer/web_secret.key`) |
+| `SURO_SECURE_COOKIES=1` | Send cookies over HTTPS only (set it when the site runs behind HTTPS) |
+| `SURO_DB_URL` | Database file or `postgresql://` URL |
+| `SURO_SMTP_HOST`, `SURO_SMTP_PORT`, `SURO_SMTP_USER`, `SURO_SMTP_PASSWORD`, `SURO_SMTP_FROM` | Outgoing e-mail for notifications (STARTTLS on 587 by default, `SURO_SMTP_SSL=1` for 465). Without them, notifications stay in the app |
+| `SURO_PUBLIC_URL` | The site's address, used for links in e-mails |
+| `ANTHROPIC_API_KEY` | Optional: lets AI search use Claude |
+
+Run one web process (it can use many threads with `--threads`); the 2-step sign-in step is held in that process's memory.
+
+**Adding pages.** Each page group is a small Flask blueprint in `app/web/views/` with a `register(app)` function that adds its routes and its menu entry (`NavItem`: label, icon, menu section, which roles see it). New features such as an LMS, student records or a teacher portal add their own module the same way and list it in `EXTRA_MODULES` in `app/web/__init__.py` (or the `SURO_WEB_MODULES` environment variable); the menu, sign-in check, roles, CSRF, translations and notifications come for free. See the docstring in `app/web/core.py`.
+
+![Arabic, dark mode](docs/screenshots/web_arabic_dark.png)
+![Study planner](docs/screenshots/web_planner.png)
+![Phone](docs/screenshots/web_mobile.png)
+
 ![Dashboard](docs/screenshots/light_dashboard.png)
 ![Timetable, dark mode](docs/screenshots/dark_timetable.png)
 
@@ -244,6 +290,9 @@ The floor plans are a schematic drawn after the web map (`app/campus_plan.py`); 
 | `app/sessions.py`, `app/security_gui.py` | Security Center: sessions, sign-in/sign-out history, security events, alerts, policy, My account window and idle sign-out |
 | `app/qrcode.py`, `app/security_seed.py` | QR code generator for 2-step setup, and the sample sign-in history |
 | `app/gui.py` | Desktop GUI: sidebar app with dashboard, visual timetable, bookings, AI search, matcher, forecast and audit log; dark/light theme |
+| `app/web/` | Web version: Flask app, pages (`views/`), templates, CSS/JS, English/Arabic text |
+| `app/dbcompat.py` | PostgreSQL support behind the sqlite3 interface |
+| `app/notifications.py` | In-app notifications, e-mail delivery and user preferences |
 | `app/selftest.py`, `tests/` | Self-test suite and unit tests (run in CI on Windows, macOS and Linux) |
 | `schema/schema_mysql.sql` | MySQL 8 production DDL |
 | `docs/diagrams/` | PlantUML ER, use-case, class and sequence diagrams |

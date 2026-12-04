@@ -104,6 +104,10 @@ def upgrade_sample_install(db) -> Dict[str, int]:
         counts = seed_sign_in_history(db)
         counts = dict(counts or {}, office_hours=seed_sample_teaching(db))
         seed_sample_offer(db)
+
+        from .sis_seed import seed_sis
+
+        counts.update(seed_sis(db))
         return counts
     with db._lock:
         courses = db.conn.execute("SELECT COUNT(*) FROM courses").fetchone()[0]
@@ -244,6 +248,10 @@ def populate_campus(db, today: Optional[datetime.date] = None, seed: int = 305) 
     ensure_schema(db)
     counts["office_hours"] = seed_sample_teaching(db, seed=seed)
     seed_sample_offer(db)
+
+    from .sis_seed import seed_sis
+
+    counts.update(seed_sis(db, today=day, seed=seed))
     with db._lock:
         db.conn.execute(
             "INSERT INTO audit_logs (event_type, booking_id, facility_id, user_id, details) VALUES (?, 0, 0, 0, ?)",

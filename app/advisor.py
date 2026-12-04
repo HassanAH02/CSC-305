@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import datetime
 import re
+import sqlite3
 from dataclasses import dataclass, field
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
@@ -460,6 +461,8 @@ class AdvisorService:
         self.conn = db.conn
         self._lock = db._lock
         self.academics = academics or AcademicService(db)
+        # Optional app.sis.SisService: registration periods, holds, credit limits, fees and waitlists.
+        self.sis: Optional[Any] = None
 
     # ------------------------------------------------------------- helpers
     def _audit(self, event: str, user_id: int, details: str) -> None:
@@ -547,6 +550,17 @@ class AdvisorService:
 
     def drop(self, user: Dict[str, Any], registration_id: int) -> str:
         uid = self._uid(user)
+        if self.sis is not None:
+            with self._lock:
+                row = self.conn.execute("SELECT term_id FROM registrations WHERE registration_id = ? AND user_id = ?",
+                                        (registration_id, uid)).fetchone()
+            if not row:
+                raise AdvisorError("That registration was not found.")
+            state, _text = self.sis.registration_window(row["term_id"])
+            if state not in ("registration", "add_drop") and not self.sis.is_registrar(user):
+                raise AdvisorError("Add / drop is closed for this term. Withdraw from the course (W) on the "
+                                   "Student Records page instead.")
+            return self.sis.drop(user, registration_id)["course_code"]
         with self._lock:
             row = self.conn.execute("SELECT course_code FROM registrations WHERE registration_id = ? AND user_id = ?",
                                     (registration_id, uid)).fetchone()
@@ -566,6 +580,12 @@ class AdvisorService:
                 (term_id,)).fetchall()
             taken = {r["course_id"]: r["n"] for r in self.conn.execute(
                 "SELECT course_id, COUNT(*) AS n FROM registrations WHERE term_id = ? GROUP BY course_id", (term_id,))}
+            try:  # seat limits set by the registrar (app/sis.py)
+                limits = {r[0]: r[1] for r in self.conn.execute(
+                    "SELECT l.course_id, l.seat_limit FROM sis_seat_limits l JOIN courses c ON c.course_id = l.course_id"
+                    " WHERE c.term_id = ?", (term_id,))}
+            except sqlite3.OperationalError:
+                limits = {}
         by_course: Dict[int, List[Any]] = {}
         for m in meetings:
             by_course.setdefault(m["course_id"], []).append(m)
@@ -574,7 +594,7 @@ class AdvisorService:
             ms = by_course.get(c["course_id"], [])
             if not ms:
                 continue  # a section without a room/time can't be registered
-            seats = max([m["capacity"] for m in ms] + [c["enrolled"]])
+            seats = limits.get(c["course_id"], max([m["capacity"] for m in ms] + [c["enrolled"]]))
             c["meetings"] = [(m["weekday"], m["time_slot"]) for m in ms]
             c["rooms"] = sorted({m["room_code"] for m in ms})
             c["schedule"] = describe_meetings(c["meetings"])
@@ -670,6 +690,12 @@ class AdvisorService:
         program = self.program(user)
         max_credits = max(MIN_CREDITS, min(MAX_CREDITS, int(max_credits)))
         result = RegistrationResult(term["name"])
+        if self.sis is not None:
+            block = self.sis.registration_block(user, term_id)
+            if block:
+                result.skipped = [(normalize_code(c), block) for c in wanted if normalize_code(c)]
+                return result
+            max_credits = min(max_credits, self.sis.max_credits(user, term_id))
         done, satisfied, now = self._status(user, term)
         current = self.registrations(user, term_id)
         busy: Set[Tuple[int, str]] = set()
@@ -763,6 +789,8 @@ class AdvisorService:
                 result.registered.append({
                     "course_code": code, "section": s["section"], "title": s["title"], "schedule": s["schedule"],
                     "rooms": s["rooms"], "instructor": s["instructor"], "credits": credits_of(code, s["kind"])})
+            if result.registered and self.sis is not None:
+                self.sis.assess_term(user, term_id)
             if result.registered:
                 self._audit("COURSE_REGISTERED", uid, f"{term['name']}: " + ", ".join(
                     f"{r['course_code']}-{r['section']}" for r in result.registered))
