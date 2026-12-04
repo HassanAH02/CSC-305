@@ -6,20 +6,13 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.dirname(__file__))
 
 from app import campus_plan as cp  # noqa: E402  (pure Python, no Tkinter)
 
-try:
-    import tkinter as tk
+from tk_support import new_window, shared_root  # noqa: E402
 
-    # One Tk interpreter for the whole module; each test uses its own Toplevel.
-    # Creating many Tk() instances in one process intermittently fails on
-    # Windows runners ("Can't find a usable init.tcl").
-    _ROOT = tk.Tk()
-    _ROOT.withdraw()
-    HAVE_TK = True
-except Exception:  # no tkinter module or no display
-    HAVE_TK = False
+HAVE_TK = shared_root() is not None
 
 SEED = [
     {"facility_id": i + 1, "room_code": c, "facility_name": c}
@@ -107,10 +100,9 @@ class TestCampusMapPage(unittest.TestCase):
         self.gui, self.cm = gui, campus_map
         self._old_settings = gui.SETTINGS_PATH
         gui.SETTINGS_PATH = os.path.join(tempfile.mkdtemp(), "settings.json")
-        self.root = tk.Toplevel(_ROOT)
         # Keep the window unmapped and never call update(): a mapped window plus
         # update() can block forever on macOS CI runners (Tk 8.6 / Python 3.10).
-        self.root.withdraw()
+        self.root = new_window()
         self.app = gui.ResourceOptimizerApp(self.root, ResourceDatabase(":memory:"), settings={})
         self.root.withdraw()
         self.app.show_page("map")

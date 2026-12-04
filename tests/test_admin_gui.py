@@ -6,25 +6,18 @@ import unittest
 
 os.environ.setdefault("SURO_PBKDF2_ITERATIONS", "1000")
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.dirname(__file__))
 
-try:
+from tk_support import new_window, shared_root  # noqa: E402
+
+HAVE_TK = shared_root() is not None
+if HAVE_TK:
     import tkinter as tk
     from tkinter import ttk
 
-    # One Tk interpreter for the whole module; each test works in its own Toplevel.
-    # Creating many Tk() instances in one process intermittently fails on Windows
-    # runners ("invalid command name tcl_findLibrary").
-    _ROOT = tk.Tk()
-    _ROOT.withdraw()
-    HAVE_TK = True
-except Exception:  # no tkinter module or no display
-    HAVE_TK = False
-
 
 def _window():
-    win = tk.Toplevel(_ROOT)
-    win.withdraw()
-    return win
+    return new_window()
 
 
 @unittest.skipUnless(HAVE_TK, "Tkinter display not available")

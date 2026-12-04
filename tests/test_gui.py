@@ -6,15 +6,11 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+sys.path.insert(0, os.path.dirname(__file__))
 
-try:
-    import tkinter as tk
+from tk_support import new_window, shared_root  # noqa: E402
 
-    _root = tk.Tk()
-    _root.destroy()
-    HAVE_TK = True
-except Exception:  # no tkinter module or no display
-    HAVE_TK = False
+HAVE_TK = shared_root() is not None
 
 
 @unittest.skipUnless(HAVE_TK, "Tkinter display not available")
@@ -26,8 +22,7 @@ class TestGui(unittest.TestCase):
         self.gui = gui
         self._old_settings = gui.SETTINGS_PATH
         gui.SETTINGS_PATH = os.path.join(tempfile.mkdtemp(), "settings.json")
-        self.root = tk.Tk()
-        self.root.withdraw()
+        self.root = new_window()
         self.db = ResourceDatabase(":memory:")
         self.app = gui.ResourceOptimizerApp(self.root, self.db, settings={})
         self.root.update_idletasks()
