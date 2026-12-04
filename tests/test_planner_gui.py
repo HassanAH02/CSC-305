@@ -69,10 +69,10 @@ class TestPlannerPage(unittest.TestCase):
 
     def test_advisor_chat(self):
         page = self.page
-        page.ask_var.set("What do I need for deep learning?")
+        page.ask_var.set("What do I need for machine learning?")
         page.ask()
         self.assertEqual(page.view, "catalog")
-        self.assertIn("ARTI 410", page.course_title.get())
+        self.assertIn("ARTI 308", page.course_title.get())
         page.ask_var.set("register my plan")
         page.ask()
         self.assertTrue(page.svc.registrations(page.user))
@@ -80,9 +80,9 @@ class TestPlannerPage(unittest.TestCase):
     def test_mark_passed_updates_status(self):
         page = self.page
         page.set_view("catalog")
-        page._select_catalog("MATH 100")
+        page._select_catalog("MATH 104")
         page.mark_passed(True)
-        self.assertIn("MATH 100", page.svc.completed(page.user))
+        self.assertIn("MATH 104", page.svc.completed(page.user))
         self.assertIn("✓", page.tree_text.get("1.0", tk.END))
 
     def test_plan_csv(self):
@@ -90,7 +90,19 @@ class TestPlannerPage(unittest.TestCase):
 
         buf = io.StringIO()
         write_plan_csv(self.page.plan, buf)
-        self.assertIn("MATH 100", buf.getvalue())
+        self.assertIn("MATH 104", buf.getvalue())
+
+    def test_switch_program(self):
+        from app.advisor import PROGRAMS
+
+        page = self.page
+        page.program_var.set(PROGRAMS["CYS"].label)
+        page.change_program()
+        self.assertEqual(page.svc.program(page.user).code, "CYS")
+        page.set_view("catalog")
+        codes = [page.cat_tree.item(i, "values")[0] for i in page.cat_tree.get_children()]
+        self.assertIn("CYS 209", codes)
+        self.assertIn("CYS 453", codes, "the elective list is shown")
 
 
 if __name__ == "__main__":

@@ -128,6 +128,12 @@ CREATE TABLE IF NOT EXISTS registrations (
     FOREIGN KEY (term_id) REFERENCES terms(term_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS student_programs (
+    user_id INT PRIMARY KEY,
+    program VARCHAR(8) NOT NULL DEFAULT 'CS',   -- CS, AI, CIS or CYS
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS completed_courses (
     user_id INT NOT NULL,
     course_code VARCHAR(16) NOT NULL,
@@ -324,6 +330,11 @@ class ResourceDatabase:
                     registered_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     -- one section of a course per student and term
                     UNIQUE (user_id, term_id, course_code)
+                );
+
+                CREATE TABLE IF NOT EXISTS student_programs (
+                    user_id INTEGER PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+                    program TEXT NOT NULL DEFAULT 'CS'
                 );
 
                 CREATE TABLE IF NOT EXISTS completed_courses (
@@ -548,6 +559,30 @@ class ResourceDatabase:
                     "IPS",
                     32,
                     "ROS2, Python, Arduino IDE, Oscilloscopes, MATLAB",
+                ),
+                (
+                    "LAB-C106",
+                    "Cybersecurity & Networks Lab",
+                    "Computer Lab",
+                    "CCSIT Building C",
+                    40,
+                    "NVIDIA RTX 3060",
+                    12,
+                    "IPS",
+                    32,
+                    "Kali Linux, Wireshark, Cisco Packet Tracer, VirtualBox, Python",
+                ),
+                (
+                    "LAB-B205",
+                    "Information Systems & Business Lab",
+                    "Computer Lab",
+                    "CCSIT Building B",
+                    40,
+                    "Integrated / GTX 1660",
+                    6,
+                    "IPS",
+                    16,
+                    "Python, MySQL 8.0, Power BI, SAP ERP Client, Office 365",
                 ),
             ]
             cur.executemany(

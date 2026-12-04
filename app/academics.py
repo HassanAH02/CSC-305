@@ -48,10 +48,17 @@ DEPARTMENTS = {
     "ARTI": "Artificial Intelligence",
     "CYS": "Cybersecurity",
     "MATH": "Mathematics",
+    "CSE": "Computer Engineering",
+    "COMP": "Computer Science",
+    "STAT": "Mathematics",
     "PHYS": "Physics",
+    "BIOL": "Biology",
     "ENGL": "English Language",
+    "ARAB": "Arabic Language",
     "ISLM": "Islamic Studies",
-    "COMM": "Communication",
+    "HIST": "History",
+    "BUS": "Business",
+    "MGMT": "Management",
 }
 
 
@@ -477,6 +484,21 @@ class AcademicService:
         load = {r["facility_id"]: 0 for r in rooms}
         taken = set()               # (facility_id, weekday, slot)
         teaching = set()            # (instructor, weekday, slot)
+        # Courses of the same study-plan semester are taken together: no overlaps.
+        from .study_plans import cohort_keys
+
+        sections_of: Dict[str, int] = {}
+        for c in courses:
+            sections_of[c["course_code"]] = sections_of.get(c["course_code"], 0) + 1
+        cohorts = {c["course_id"]: cohort_keys(c["course_code"], c["section"], sections_of[c["course_code"]] > 1)
+                   for c in courses}
+        cohort_busy: Dict[Tuple[Any, int, str], set] = {}   # (cohort, weekday, slot) -> sections there
+
+        def cohort_clash(group: Tuple[Any, ...], d: int, slot: str) -> bool:
+            # A single-section course ("") must miss every section of its cohort;
+            # section k of a multi-section course must miss single-section courses and other section k's.
+            used = cohort_busy.get((group[:3], d, slot), set())
+            return bool(used) if group[3] == "" else ("" in used or group[3] in used)
         # Study bookings already made inside the term keep their weekly slot.
         for b in self.conn.execute(
             "SELECT facility_id, booking_date, time_slot FROM bookings WHERE status = 'Confirmed' "
@@ -509,10 +531,15 @@ class AcademicService:
                         continue
                     if who and any((who, d, slot) in teaching for d in days):
                         continue
+                    groups = cohorts.get(course["course_id"], [])
+                    if any(cohort_clash(g, d, slot) for g in groups for d in days):
+                        continue
                     for d in days:
                         taken.add((fid, d, slot))
                         if who:
                             teaching.add((who, d, slot))
+                        for g in groups:
+                            cohort_busy.setdefault((g[:3], d, slot), set()).add(g[3])
                         placements.append((course["course_id"], fid, d, slot))
                     load[fid] += len(days)
                     return True

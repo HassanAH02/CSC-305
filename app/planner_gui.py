@@ -7,17 +7,16 @@ from tkinter import messagebox, ttk
 from typing import Any, Dict, List, Optional
 
 from . import gui as ui
-from .academics import DAY_NAMES, TEACHING_DAYS, TERM_NAMES
+from .academics import DAY_NAMES, TEACHING_DAYS
 from .advisor import (
-    DEFAULT_ELECTIVES, DEFAULT_MAX_CREDITS, ELECTIVES_REQUIRED, MAX_CREDITS, MIN_CREDITS, PROGRAM, PROGRAM_NAME,
-    AdvisorError, AdvisorService, RegistrationResult, StudyPlan, elective_courses, longest_chain, prerequisite_tree,
-    program_credits, unlocks, year_of_study,
+    DEFAULT_MAX_CREDITS, MAX_CREDITS, MIN_CREDITS, PROGRAMS, AdvisorError, AdvisorService, Program,
+    RegistrationResult, StudyPlan,
 )
 
 PLANNER_ICON = "◎"
 VIEWS = (("register", "Auto-register"), ("plan", "Study plan"), ("catalog", "Prerequisites"))
-EXAMPLES = ("Register everything I can take", "Register my plan", "What do I need for Deep Learning?",
-            "Sign me up for Calculus I")
+EXAMPLES = ("Register everything I can take", "Register my plan", "What do I need for Machine Learning?",
+            "Sign me up for Calculus")
 PICK, NO_PICK = "☑", "☐"
 
 
@@ -76,7 +75,14 @@ class PlannerPage(ui.Page):
             b = ttk.Button(seg, text=label, style="Seg.TButton", command=lambda k=key: self.set_view(k))
             b.pack(side=tk.LEFT, padx=(0, 4))
             self.view_buttons[key] = b
-        self.stats_var = tk.StringVar(master=self, value=PROGRAM_NAME)
+        self.program_var = tk.StringVar(master=self)
+        self.program_combo = ttk.Combobox(seg, textvariable=self.program_var, state="readonly", width=30,
+                                          values=[p.label for p in PROGRAMS.values()])
+        self.program_combo.pack(side=tk.RIGHT)
+        self.program_combo.bind("<<ComboboxSelected>>", lambda _e: self.change_program())
+        app.register_combo(self.program_combo)
+        ttk.Label(seg, text="Program", style="PageMuted.TLabel").pack(side=tk.RIGHT, padx=(16, 6))
+        self.stats_var = tk.StringVar(master=self)
         ttk.Label(seg, textvariable=self.stats_var, style="PageMuted.TLabel").pack(side=tk.RIGHT)
 
         self.stack = ttk.Frame(self, style="Page.TFrame")
@@ -144,8 +150,6 @@ class PlannerPage(ui.Page):
         self.plan_title = tk.StringVar(master=self, value="Study plan")
         ttk.Label(head, textvariable=self.plan_title, style="CardTitle.TLabel").pack(side=tk.LEFT)
         ttk.Button(head, text="Export CSV", style="Ghost.TButton", command=self.export_plan).pack(side=tk.RIGHT)
-        ttk.Button(head, text="Choose electives", style="Ghost.TButton",
-                   command=self.choose_electives).pack(side=tk.RIGHT, padx=(0, 8))
         ttk.Button(head, text="Register this term's plan", style="Accent.TButton",
                    command=self.register_plan).pack(side=tk.RIGHT, padx=(0, 8))
         self.plan_info = tk.StringVar(master=self)
@@ -221,9 +225,16 @@ class PlannerPage(ui.Page):
             return DEFAULT_MAX_CREDITS
 
     @property
-    def electives(self) -> List[str]:
-        saved = self.app.settings.get("planner_electives", {}).get(str(self.user.get("user_id")))
-        return list(saved) if saved else list(DEFAULT_ELECTIVES)
+    def program(self) -> Program:
+        return self.svc.program(self.user)
+
+    def change_program(self) -> None:
+        label = self.program_var.get()
+        code = next((c for c, p in PROGRAMS.items() if p.label == label), None)
+        if code and self.user.get("user_id"):
+            self.svc.set_program(self.user, code)
+            self.app.toast(f"Program: {PROGRAMS[code].name}", "success")
+            self.refresh()
 
     def _on_max_change(self) -> None:
         self.app.settings["planner_max_credits"] = self.max_credits
@@ -242,14 +253,15 @@ class PlannerPage(ui.Page):
             return
         self.options = self.svc.course_options(self.user, self.term_id)
         self.regs = self.svc.registrations(self.user, self.term_id)
-        self.plan = self.svc.study_plan(self.user, self.term_id, self.electives, self.max_credits)
+        program = self.program
+        self.program_var.set(program.label)
+        self.plan = self.svc.study_plan(self.user, self.term_id, self.max_credits)
         passed = self.svc.passed_credits(self.user)
-        total = program_credits(self.electives)
+        total = program.total_credits
         credits = sum(r["credits"] for r in self.regs)
-        grad = self.plan.graduation
         self.stats_var.set("  ·  ".join([
-            f"Year {year_of_study(passed)}", f"{passed}/{total} credits passed", f"{credits} credits this term",
-            (f"Graduates {TERM_NAMES.get(grad.term_number, '')} {grad.academic_year}" if grad else "All courses passed")]))
+            f"Year {program.year_of_study(self.svc.completed(self.user))}", f"{passed}/{total} cr passed",
+            f"{credits} cr this term"]))
         self.picked &= {o["course_code"] for o in self.options if o["eligible"]}
         self._fill_options()
         self._fill_regs()
@@ -285,8 +297,10 @@ class PlannerPage(ui.Page):
         if self.only_open.get():
             rows = [o for o in rows if o["eligible"]]
         order = {"Registered": 0, "Can register": 1}
-        return sorted(rows, key=lambda o: (order.get(o["status"], 2 if o["status"].startswith("Needs") else 3),
-                                           o["year"] or 9, o["course_code"]))
+        # this program's courses first (in plan order), then its electives, then other programs' courses
+        return sorted(rows, key=lambda o: (not o["in_program"] and not o["elective"], not o["in_program"],
+                                           order.get(o["status"], 2 if o["status"].startswith("Needs") else 3),
+                                           o["index"], o["course_code"]))
 
     def _fill_options(self) -> None:
         rows = self._shown_options()
@@ -326,27 +340,30 @@ class PlannerPage(ui.Page):
         plan = self.plan
         if plan is None:
             return
-        self.plan_title.set(f"{PROGRAM_NAME} · {len(plan.terms)} terms to go")
-        el = ", ".join(plan.electives) or "none"
-        self.plan_info.set(f"{plan.summary()} Electives: {el}. Up to {plan.max_credits} credits a term. "
-                           "Courses that open the longest prerequisite chains come first.")
+        prog = plan.program
+        self.plan_title.set(f"{prog.name} · {len(plan.terms)} terms to go")
+        self.plan_info.set(f"{plan.summary()} Follows the official CCSIT study plan, up to {plan.max_credits} "
+                           "credits a term. Year 1 is the same for every program.")
         for i, t in enumerate(plan.terms):
             parent = tree.insert("", tk.END, text=t.label, values=("", t.credits, "", "", ""), open=True,
                                  tags=("term", "odd" if i % 2 else "even"))
             for c in t.courses:
-                needs = ", ".join(list(c.prereqs) + [f"{x} (with)" for x in c.coreqs]) or "-"
-                opens = ", ".join(unlocks(c.code)) or "-"
-                note = "Registered" if c.code in t.registered else ("Elective" if not c.required else "")
+                needs = ", ".join(c.prereqs) or "-"
+                opens = ", ".join(prog.unlocks(c.code)) or "-"
+                note = ("Registered" if c.code in t.registered else "Elective slot" if c.slot
+                        else "Elective" if c.elective else "")
                 tree.insert(parent, tk.END, text="   " + c.code, values=(c.title, c.credits, needs, opens, note),
                             tags=("optimal",) if c.code in t.registered else ())
         for code, why in plan.unplaced.items():
-            tree.insert("", tk.END, text=code, values=(PROGRAM[code].title, PROGRAM[code].credits, why, "", "Not planned"),
+            tree.insert("", tk.END, text=code, values=(prog.courses[code].title, prog.courses[code].credits, why, "",
+                                                       "Not planned"),
                         tags=("high",))
 
     def _fill_catalog(self) -> None:
         done = self.svc.completed(self.user)
         status = {o["course_code"]: o["status"] for o in self.options}
-        rows = sorted(PROGRAM.values(), key=lambda c: (c.year, not c.required, c.code))
+        prog = self.program
+        rows = list(prog.courses.values()) + [c for c in prog.electives.values() if c.code not in prog.courses]
         self.catalog_rows = [{"code": c.code} for c in rows]
 
         def tags(i: int, _v: Any) -> tuple:
@@ -354,9 +371,8 @@ class PlannerPage(ui.Page):
             return ("optimal",) if code in done else (("moderate",) if status.get(code, "").startswith("Needs") else ())
 
         ui.fill_tree(self.cat_tree, [(
-            c.code, c.title + ("" if c.required else "  (elective)"), c.credits, c.year,
-            {(1,): "Sem 1", (2,): "Sem 2"}.get(c.terms, "Both"),
-            "Passed ✓" if c.code in done else status.get(c.code, ""), ", ".join(c.prereqs + c.coreqs) or "-")
+            c.code, c.title, c.credits, c.year or "-", c.short_offered,
+            "Passed ✓" if c.code in done else status.get(c.code, ""), ", ".join(c.prereqs) or "-")
             for c in rows], tags)
         self._show_course()
 
@@ -365,19 +381,24 @@ class PlannerPage(ui.Page):
         if not sel:
             return
         code = self.cat_tree.item(sel[0], "values")[0]
-        course = PROGRAM.get(code)
+        prog = self.program
+        course = prog.get(code)
         if not course:
             return
         done = self.svc.completed(self.user)
         in_progress = {r["course_code"] for r in self.svc.registrations(self.user)} - done
         self.course_title.set(f"{course.code}  {course.title}")
-        opens = unlocks(code)
-        chain = longest_chain(code)
+        opens = prog.unlocks(code)
+        chain = prog.longest_chain(code)
         self.course_info.set(
-            f"{course.credits} credits · Year {course.year} · {course.offered}. "
+            f"{course.credits} credits"
+            + (f" · {course.contact_hours:g} contact hours" if course.contact_hours else "")
+            + (f" · Year {course.year} · {course.offered}. " if course.year else " · Elective. ")
             + (f"Opens: {', '.join(opens)}. " if opens else "Opens no other course. ")
             + (f"Longest chain: {' → '.join(chain)}." if len(chain) > 1 else "No prerequisites."))
-        lines = prerequisite_tree(code, done, in_progress)
+        if course.note:
+            self.course_info.set(self.course_info.get() + " " + course.note)
+        lines = prog.prerequisite_tree(code, done, in_progress)
         self.tree_text.configure(state=tk.NORMAL)
         self.tree_text.delete("1.0", tk.END)
         for line in lines:
@@ -399,7 +420,7 @@ class PlannerPage(ui.Page):
         if not text or self.term_id is None:
             return
         try:
-            reply = self.svc.ask(self.user, self.term_id, text, self.max_credits, self.electives)
+            reply = self.svc.ask(self.user, self.term_id, text, self.max_credits)
         except AdvisorError as exc:
             self.answer_var.set(str(exc))
             return
@@ -469,7 +490,7 @@ class PlannerPage(ui.Page):
     def register_plan(self) -> None:
         if self.term_id is None:
             return
-        self._report(self.svc.register_plan_term(self.user, self.term_id, self.electives, self.max_credits))
+        self._report(self.svc.register_plan_term(self.user, self.term_id, self.max_credits))
 
     def drop_selected(self) -> None:
         sel = self.reg_tree.selection()
@@ -507,43 +528,6 @@ class PlannerPage(ui.Page):
                 self.cat_tree.selection_add(item)
         self._show_course()
 
-    def choose_electives(self) -> None:
-        win = tk.Toplevel(self.app.root)
-        win.title("Choose electives")
-        win.transient(self.app.root)
-        p = self.app.palette
-        win.configure(bg=p["surface"])
-        frame = ttk.Frame(win, style="CardBody.TFrame", padding=20)
-        frame.pack(fill=tk.BOTH, expand=True)
-        ttk.Label(frame, text=f"Pick at least {ELECTIVES_REQUIRED} electives", style="CardTitle.TLabel").pack(anchor=tk.W)
-        current = set(self.electives)
-        vars_: Dict[str, tk.BooleanVar] = {}
-        for code in elective_courses():
-            c = PROGRAM[code]
-            v = tk.BooleanVar(master=win, value=code in current)
-            vars_[code] = v
-            ttk.Checkbutton(frame, text=f"{code}  {c.title}  ({c.credits} cr, {c.offered}; needs "
-                            f"{', '.join(c.prereqs) or 'nothing'})", variable=v,
-                            style="Card.TCheckbutton").pack(anchor=tk.W, pady=2)
-        msg = tk.StringVar(master=win)
-        ttk.Label(frame, textvariable=msg, style="CardDanger.TLabel").pack(anchor=tk.W, pady=(6, 0))
-
-        def save() -> None:
-            chosen = [c for c, v in vars_.items() if v.get()]
-            if len(chosen) < ELECTIVES_REQUIRED:
-                msg.set(f"Pick at least {ELECTIVES_REQUIRED}.")
-                return
-            self.app.settings.setdefault("planner_electives", {})[str(self.user.get("user_id"))] = chosen
-            win.destroy()
-            self.refresh()
-            self.app.toast("Electives saved", "success")
-
-        bar = ttk.Frame(frame, style="CardBody.TFrame")
-        bar.pack(fill=tk.X, pady=(12, 0))
-        ttk.Button(bar, text="Save", style="Accent.TButton", command=save).pack(side=tk.RIGHT)
-        ttk.Button(bar, text="Cancel", style="Ghost.TButton", command=win.destroy).pack(side=tk.RIGHT, padx=(0, 8))
-        self._elective_dialog = win
-
     def export_plan(self) -> None:
         from tkinter import filedialog
 
@@ -563,9 +547,9 @@ def write_plan_csv(plan: StudyPlan, fh: Any) -> None:
     import csv
 
     w = csv.writer(fh)
-    w.writerow(["Term", "Course", "Title", "Credits", "Prerequisites", "Co-requisites", "Opens", "Note"])
+    w.writerow(["Program", "Term", "Course", "Title", "Credits", "Prerequisites", "Opens", "Note"])
     for t in plan.terms:
         for c in t.courses:
-            w.writerow([t.label, c.code, c.title, c.credits, " ".join(c.prereqs), " ".join(c.coreqs),
-                        " ".join(unlocks(c.code)),
-                        "Registered" if c.code in t.registered else ("Elective" if not c.required else "")])
+            w.writerow([plan.program.name, t.label, c.code, c.title, c.credits, " ".join(c.prereqs),
+                        " ".join(plan.program.unlocks(c.code)),
+                        "Registered" if c.code in t.registered else ("Elective slot" if c.slot else "")])

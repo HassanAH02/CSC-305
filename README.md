@@ -50,7 +50,7 @@ The university year has two terms, **First Semester** (late August to early Janu
 
 * **Courses & Terms** page (everyone): switch between the two terms, search every course section with its instructor, class size, room and meeting times, and see any room's week, with class slots and the slots that stay open for study. Double-click a *Study* cell to book it on the timetable.
 * **Blackboard Learn connector** (`app/blackboard.py`): imports the terms, courses, instructors and class sizes through the Blackboard Learn REST API (OAuth 2 client credentials, paged `/learn/api/public/v3/courses`, `/v1/terms` and `/v1/courses/{id}/users`). Administrators press **Sync with Blackboard**, pick *Live Blackboard Learn server* and enter the address (`https://…`), the REST application key and the secret. The address and key are remembered; the secret is never saved (it can also come from `BLACKBOARD_APP_SECRET`). The Blackboard admin must register the application key on the server and give its integration user read access to courses, terms and memberships.
-* Without a server the same connector reads a built-in **sample catalogue** of CCSIT courses for both terms (CS, CSC, ARTI, CIS, CE, NET, CYS, MATH, plus English, Physics, Islamic Culture and Communication), which is also loaded with the first-run sample data.
+* Without a server the same connector reads a built-in **sample catalogue** with every course of the CCSIT study plans (CS, AI, CIS and Cybersecurity) for both terms, which is also loaded with the first-run sample data.
 * **Every room gets courses.** After each sync the scheduler places every section in a room that fits it (GPU courses in AI labs, hardware courses in the workshop, seminars in study rooms, enough seats), makes sure each open room teaches at least one course, never gives an instructor two classes at once, and keeps at least 40% of each lab's week and 80% of each study room's week **free for study bookings**. Existing study bookings keep their slots. **Rebuild schedule** re-runs it for the selected term and **Term dates** changes a term's dates.
 * The **Timetable** shows classes in purple with the course code, and the term and week for the chosen day. A booking on a class slot is refused ("Class in session"); every green cell can be booked for study. Outside the two terms all rooms are open for study.
 * The Dashboard counts today's classes and lists them in today's schedule.
@@ -59,13 +59,24 @@ The university year has two terms, **First Semester** (late August to early Janu
 
 ### Study Planner: AI course registration and a plan for every year
 
-The **Study Planner** page is an AI academic advisor for the *BSc in Computer Science (CCSIT)* program (51 courses: 40 required plus 4 of 11 electives, 112 credits, `app/advisor.py`).
+The **Study Planner** page is an AI academic advisor built on the official CCSIT study plans (`app/study_plans.py`, all course titles in English):
 
-* **Ask the advisor** in plain English: "Sign me up for all courses I can take", "Register me for Calculus I and Data Structures", "Register my plan", "Drop MATH 241", "What do I need for Deep Learning?", "Plan my years". It understands course codes (`cs210`, `MATH 101`), course names and common short names (calculus, stats, OOP, ML, databases).
-* **Automatic registration.** Pick courses (or let the advisor pick everything you can take, or this term's plan) and press **Auto-register**. It checks every prerequisite, adds the lab that goes with a lecture, and searches all sections for a timetable with no clashes (including courses you are already registered for), free seats and at most your credit limit (3 to 21, default 18). Courses it can't register are listed with the reason: missing prerequisite, not offered this term, full, clash or credit limit. Your timetable and week grid show the result; **Drop** removes a course (and its lab).
-* **Prerequisites.** Each course lists what it needs and what it opens. For example MATH 100 Pre-Calculus opens MATH 101 Calculus I, which opens Calculus II, Linear Algebra and Probability. A lab must be taken with or after its lecture. The **Prerequisites** view shows the full prerequisite tree of any course with what you have passed, and lets you mark courses as passed. Courses registered in the First Semester count for Second Semester registration.
-* **Study plan until graduation.** The **Study plan** view lays out every remaining course year by year and term by term (Year 1 · First Semester, ...), using only terms the course is offered in, respecting prerequisites and your credit limit, and placing the courses that open the longest chains first so nothing delays graduation. Choose your electives, export the plan to CSV, or press **Register this term's plan**.
-* Registrations and passed courses are stored in the `registrations` and `completed_courses` tables (also in the MySQL schema) and every registration, drop and change is written to the audit log.
+| Program | Credits | Notes |
+|---|---|---|
+| BSc in Computer Science (CS) | 128 | 3 electives |
+| BSc in Artificial Intelligence (AI) | 125 | summer co-op (ARTI 333), 2 electives |
+| BSc in Computer Information Systems (CIS) | 129 | summer co-op (CIS 333), 3 electives |
+| BSc in Cybersecurity (CYS) | 127 | summer co-op (CYS 444), 2 electives from an 11-course list |
+
+Year 1 is the same for every program (COMP 108, ARAB 182, MATH 104, ENGL 101, CIS 105, then ENGL 102, ISLM 181, MATH 109, ARTI 106, CYS 107). Each student picks their program on the page.
+
+* **Ask the advisor** in plain English: "Sign me up for all courses I can take", "Register me for Calculus and Data Structure", "Register my plan", "Drop MATH 232", "What do I need for Software Engineering?", "Plan my years". It understands course codes (`csc231`, `MATH 109`), official titles and common short names (math, calculus, stats, OOP, ML, databases, crypto).
+* **Automatic registration.** Pick courses (or let the advisor pick your semester of the plan, or everything you can take) and press **Auto-register**. It checks every prerequisite (for example MATH 104 General Mathematics before MATH 109 Calculus), and searches all sections for a timetable with no clashes (including courses you are already registered for), free seats and at most your credit limit (3 to 24, default 21). Anything it can't register comes back with the reason: missing prerequisite, other semester, full, clash, credit limit, or an elective slot that needs a real elective course. Courses registered in the First Semester count for Second Semester registration.
+* **Study plan until graduation.** A student who is on track gets exactly the official plan, semester by semester (including the summer co-op). A student who is behind catches up: courses are never planned earlier than the official plan puts them, prerequisites always come first, and late courses and the ones that open the longest prerequisite chains go first. Export the plan to CSV or press **Register this term's plan**.
+* **Prerequisites.** Each course lists what it needs and what it opens, with a full prerequisite tree, contact hours, and what you have passed (mark courses as passed on this view). Elective courses you pass fill your elective slots.
+* The sample Blackboard catalogue now offers every course of the four plans, and the timetable keeps each plan semester clash-free so a cohort can take its whole semester together.
+* A few entries in the published plans can't be applied literally and are shown as notes on the course: ARTI 406 and ARTI 407 are each used for two AI courses (Deep Learning and Graduation Project Implementation are shown as ARTI 406D and ARTI 407P), and some prerequisites name courses that are not in that program (CS 444, ARTI 309, CIS 512, CIS 426) or come later in the plan (ARTI 308 needing ARTI 406).
+* Programs, registrations and passed courses are stored in the `student_programs`, `registrations` and `completed_courses` tables (also in the MySQL schema), and every registration, drop and change is written to the audit log.
 
 ![Study Planner, auto-registration](docs/screenshots/planner_register.png)
 ![Study plan until graduation](docs/screenshots/planner_plan.png)
@@ -98,7 +109,7 @@ The floor plans are a schematic drawn after the web map (`app/campus_plan.py`); 
 | `app/matcher.py` | Hardware matcher and peak-utilization forecaster |
 | `app/accounts.py`, `app/security.py` | Sign-in, password hashing, roles, and admin management of rooms, users and time slots |
 | `app/academics.py`, `app/blackboard.py`, `app/courses_gui.py` | Two-term calendar, course timetable scheduler, Blackboard Learn connector and the Courses & Terms page |
-| `app/advisor.py`, `app/planner_gui.py` | AI advisor: program catalogue with prerequisites, automatic clash-free registration, year-by-year study plan, plain-English requests, and the Study Planner page |
+| `app/study_plans.py`, `app/advisor.py`, `app/planner_gui.py` | Official CCSIT study plans (CS, AI, CIS, CYS), AI advisor: prerequisites, automatic clash-free registration, year-by-year plan, plain-English requests, and the Study Planner page |
 | `app/campus_map.py`, `app/campus_plan.py` | Campus Map page and the floor plans, search and routing behind it |
 | `app/admin_gui.py` | Sign-in / first-run screen and the admin pages |
 | `app/gui.py` | Desktop GUI: sidebar app with dashboard, visual timetable, bookings, AI search, matcher, forecast and audit log; dark/light theme |

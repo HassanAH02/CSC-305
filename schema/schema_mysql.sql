@@ -112,6 +112,12 @@ CREATE TABLE IF NOT EXISTS registrations (
     FOREIGN KEY (term_id) REFERENCES terms(term_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS student_programs (
+    user_id INT PRIMARY KEY,
+    program VARCHAR(8) NOT NULL DEFAULT 'CS',   -- CS, AI, CIS or CYS
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 CREATE TABLE IF NOT EXISTS completed_courses (
     user_id INT NOT NULL,
     course_code VARCHAR(16) NOT NULL,

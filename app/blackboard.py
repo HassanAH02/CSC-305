@@ -34,6 +34,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
 from .academics import TERM_NAMES, CourseRecord, ScheduleReport, classify_course
+from .study_plans import sample_offerings
 
 TOKEN_PATH = "/learn/api/public/v1/oauth2/token"
 TERMS_PATH = "/learn/api/public/v1/terms"
@@ -342,67 +343,9 @@ _INSTRUCTORS = [
     ("Eng.", "Huda", "Alsubaie"), ("Dr.", "Majed", "Alshehri"), ("Dr.", "Amal", "Albuainain"),
 ]
 
-# (code, title, sections, students per section) for each term
-SAMPLE_CATALOG: Dict[int, List[Tuple[str, str, int, int]]] = {
-    1: [
-        ("CS 101", "Introduction to Programming", 3, 38),
-        ("CS 101L", "Introduction to Programming Lab", 3, 24),
-        ("CS 210", "Data Structures", 2, 34),
-        ("CS 210L", "Data Structures Lab", 2, 25),
-        ("CS 311", "Database Systems", 1, 36),
-        ("CS 311L", "Database Systems Lab", 2, 30),
-        ("CSC 305", "Software Engineering", 2, 40),
-        ("CS 330", "Operating Systems", 1, 30),
-        ("ARTI 303", "Programming for AI", 1, 28),
-        ("ARTI 303L", "Programming for AI Lab", 1, 26),
-        ("ARTI 410", "Deep Learning", 1, 22),
-        ("CIS 220", "Systems Analysis and Design", 1, 32),
-        ("CIS 340", "Web Development Lab", 2, 24),
-        ("CE 201", "Digital Logic Design", 1, 30),
-        ("CE 201L", "Digital Logic Design Lab", 1, 18),
-        ("CE 350", "Embedded Systems", 1, 20),
-        ("NET 230", "Computer Networks", 1, 30),
-        ("NET 230L", "Computer Networks Lab", 1, 20),
-        ("CYS 301", "Information Security", 1, 32),
-        ("MATH 241", "Discrete Mathematics", 2, 40),
-        ("MATH 100", "Pre-Calculus Mathematics", 2, 40),
-        ("MATH 101", "Calculus I", 1, 38),
-        ("MATH 210", "Linear Algebra", 1, 32),
-        ("ENGL 101", "English Language I", 2, 40),
-        ("PHYS 101", "General Physics I", 1, 38),
-        ("ISLM 101", "Islamic Culture I", 1, 40),
-        ("CS 499", "Senior Project Seminar", 2, 8),
-        ("CIS 495", "Capstone Tutorial", 1, 9),
-    ],
-    2: [
-        ("CS 102", "Object-Oriented Programming", 3, 36),
-        ("CS 102L", "Object-Oriented Programming Lab", 3, 24),
-        ("CS 220", "Algorithms", 2, 34),
-        ("CS 320", "Software Testing and Quality", 1, 30),
-        ("CS 320L", "Software Testing Lab", 2, 26),
-        ("CSC 306", "Software Project Management", 1, 38),
-        ("CS 340", "Human-Computer Interaction and Graphics", 1, 24),
-        ("ARTI 304", "Machine Learning", 1, 28),
-        ("ARTI 304L", "Machine Learning Lab", 2, 26),
-        ("ARTI 420", "Natural Language Processing", 1, 22),
-        ("ARTI 430", "Computer Vision", 1, 22),
-        ("CIS 330", "Data Science and Analytics", 2, 30),
-        ("CIS 350", "Enterprise Systems", 1, 32),
-        ("CE 310", "Computer Architecture", 1, 30),
-        ("CE 420", "IoT and Robotics Lab", 1, 18),
-        ("NET 340", "Wireless Networks", 1, 26),
-        ("CYS 320", "Ethical Hacking Lab", 1, 24),
-        ("MATH 250", "Probability and Statistics", 2, 40),
-        ("MATH 101", "Calculus I", 2, 36),
-        ("MATH 102", "Calculus II", 1, 34),
-        ("ENGL 101", "English Language I", 1, 30),
-        ("ENGL 102", "English Language II", 2, 38),
-        ("PHYS 102", "General Physics II", 1, 34),
-        ("COMM 101", "Communication Skills", 1, 40),
-        ("CS 499", "Senior Project Seminar", 2, 8),
-        ("ARTI 495", "AI Research Seminar", 1, 9),
-    ],
-}
+# (code, title, sections, students per section) for each term: every course of
+# the official CCSIT study plans (app/study_plans.py) in its semester.
+SAMPLE_CATALOG: Dict[int, List[Tuple[str, str, int, int]]] = sample_offerings()
 
 
 def _sample_data(year: int) -> Dict[str, Any]:

@@ -183,7 +183,10 @@ class TestScheduling(unittest.TestCase):
         sunday = next_weekday(start, 6)
         classes = self.svc.classes_on(sunday)
         self.assertTrue(classes)
-        (fid, slot), lesson = next(iter(classes.items()))
+        slots = self.db.get_time_slots()
+        # a room that has a class on Sunday and also a free slot that day
+        (fid, slot), lesson = next((k, v) for k, v in classes.items()
+                                   if any((k[0], s) not in classes for s in slots))
         ok, msg = self.db.create_booking(fid, 5, sunday.isoformat(), slot, "Study")
         self.assertFalse(ok)
         self.assertIn("CLASS IN SESSION", msg)
@@ -225,9 +228,10 @@ class TestScheduling(unittest.TestCase):
         term = self.terms[0]
         fid = self.db.conn.execute("SELECT facility_id FROM facilities WHERE room_code = 'SR-D302'").fetchone()[0]
         self.db.conn.execute("UPDATE facilities SET is_active = 0 WHERE facility_id = ?", (fid,))
+        open_rooms = self.db.conn.execute("SELECT COUNT(*) FROM facilities WHERE is_active = 1").fetchone()[0]
         report = self.svc.schedule_term(term["term_id"])
         self.assertEqual(self.svc.room_week(term["term_id"], fid), {})
-        self.assertEqual(report.rooms_total, 7)
+        self.assertEqual(report.rooms_total, open_rooms)
 
     def test_manual_records(self):
         term = self.terms[0]
