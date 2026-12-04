@@ -911,7 +911,7 @@ class SisService:
                 pts = GRADE_POINTS.get(c["grade"])
                 parts.append(f"<tr><td>{esc(c['course_code'])}</td><td>{esc(c['title'] or '')}</td>"
                              f"<td class='r'>{c['credits']}</td><td>{esc(c['grade'])}</td>"
-                             f"<td class='r'>{'' if pts is None else f'{pts * int(c['credits']):.2f}'}</td></tr>")
+                             f"<td class='r'>{'' if pts is None else format(pts * int(c['credits']), '.2f')}</td></tr>")
             gpa = "-" if term["term_gpa"] is None else term["term_gpa"]
             cum = "-" if term["cum_gpa"] is None else term["cum_gpa"]
             parts.append(f"</table><div class='muted'>Term GPA {gpa} · Cumulative GPA {cum} · "
