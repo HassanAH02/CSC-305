@@ -48,6 +48,19 @@ Team (Group 5MA2, Team 6): Hassan Adnan ALHashim, Anas Almaghshi, Mishary Al-Kha
 
 **Try it in your browser, no download:** click the badge above (or *Code > Codespaces > Create codespace*), wait for it to build, then open the **Desktop (app)** port (6080) from the *Ports* tab and click **Connect**. The app is already running there. Details in [.devcontainer/README.md](.devcontainer/README.md).
 
+### Download for Mac and Linux
+
+**[Download the latest version](https://github.com/HassanAH02/CSC-305/releases/latest)**, then pick your file under *Assets*:
+
+| Computer | File |
+|---|---|
+| Mac with Apple Silicon (M1 and newer) | `ResourceOptimizer-…-macos-arm64.dmg` |
+| Mac with Intel | `ResourceOptimizer-…-macos-x86_64.dmg` |
+| Ubuntu / Debian | `resource-optimizer_…_amd64.deb` |
+| Other Linux | `resource-optimizer-…-linux-amd64.tar.gz` |
+
+No Python needed. The Mac app isn't signed by Apple, so the first time you open it, go to **System Settings > Privacy & Security** and click **Open Anyway**. Install steps for each system are in [packaging/README.md](packaging/README.md).
+
 A desktop and web app for booking university labs and study rooms: plain-English search (NL2SQL), conflict-free booking with role-based cancel rights, GPU/display hardware matching, peak-load forecasting and an SQL-trigger audit log. Python 3.10+; the desktop app uses the standard library only (Tkinter + SQLite), the web version adds Flask.
 
 ```
