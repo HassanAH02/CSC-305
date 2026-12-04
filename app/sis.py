@@ -546,7 +546,8 @@ class SisService:
             c = self.conn.execute(
                 """SELECT c.enrolled, MAX(f.capacity) AS cap FROM courses c
                    LEFT JOIN course_meetings m ON m.course_id = c.course_id
-                   LEFT JOIN facilities f ON f.facility_id = m.facility_id WHERE c.course_id = ?""",
+                   LEFT JOIN facilities f ON f.facility_id = m.facility_id WHERE c.course_id = ?
+                   GROUP BY c.course_id, c.enrolled""",
                 (course_id,)).fetchone()
         return int(max(c["cap"] or 0, c["enrolled"] or 0)) if c else 0
 

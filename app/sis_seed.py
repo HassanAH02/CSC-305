@@ -316,7 +316,7 @@ def seed_sis(db, today: Optional[datetime.date] = None, seed: int = 305) -> Dict
         with db._lock:
             busiest = conn.execute(
                 "SELECT course_id, course_code, COUNT(*) AS n FROM registrations WHERE term_id = ? "
-                "GROUP BY course_id ORDER BY n DESC, course_id LIMIT 6", (next_term["term_id"],)).fetchall()
+                "GROUP BY course_id, course_code ORDER BY n DESC, course_id LIMIT 6", (next_term["term_id"],)).fetchall()
         registered_next = {s["user_id"] for s in early}
         for b in busiest:
             wanting = [s for s in students if s["user_id"] not in registered_next and regs_now.get(s["user_id"])

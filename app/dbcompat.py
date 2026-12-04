@@ -209,6 +209,7 @@ class Translator:
             else:
                 text = re.sub(r"\bINTEGER PRIMARY KEY AUTOINCREMENT\b", "SERIAL PRIMARY KEY", text, flags=re.I)
                 text = re.sub(r"\browid\b", "ctid", text, flags=re.I)
+                text = re.sub(r"\bBLOB\b", "BYTEA", text, flags=re.I)
                 text = re.sub(r"\bIFNULL\b", "COALESCE", text, flags=re.I)
                 text = re.sub(r"\bLIKE\b", "ILIKE", text, flags=re.I)
                 if named:
@@ -312,6 +313,8 @@ class PgCursor:
 
     def execute(self, sql: str, params: Sequence[Any] = ()) -> "PgCursor":
         params = tuple(params) if not isinstance(params, dict) else params
+        if re.match(r"\s*UPDATE\s+OR\s+IGNORE\b", sql, re.I):
+            return self._update_or_ignore(re.sub(r"^\s*UPDATE\s+OR\s+IGNORE\b", "UPDATE", sql, flags=re.I), params)
         pg_sql, returning = self.connection.translator.translate(sql, params=True, named=isinstance(params, dict))
         self._rows, self._pos, self.description = [], 0, None
         if not pg_sql:
@@ -333,6 +336,27 @@ class PgCursor:
             if returning:
                 self.lastrowid = self._rows[0][0] if self._rows else None
                 self._rows, self.description = [], None
+        return self
+
+    def _update_or_ignore(self, sql: str, params: Any) -> "PgCursor":
+        """SQLite's UPDATE OR IGNORE: skip the update when it would break a UNIQUE constraint.
+
+        PostgreSQL has no such clause, so run a plain UPDATE inside a savepoint
+        (when a transaction is open) and swallow the unique violation.
+        """
+        conn = self.connection
+        with conn._lock:
+            savepoint = conn.in_transaction
+            if savepoint:
+                conn.raw.execute("SAVEPOINT update_or_ignore")
+            try:
+                self.execute(sql, params)
+            except sqlite3.IntegrityError:
+                if savepoint:
+                    conn.raw.execute("ROLLBACK TO SAVEPOINT update_or_ignore")
+                self.rowcount = 0
+            if savepoint:
+                conn.raw.execute("RELEASE SAVEPOINT update_or_ignore")
         return self
 
     def executemany(self, sql: str, seq: Iterable[Sequence[Any]]) -> "PgCursor":
