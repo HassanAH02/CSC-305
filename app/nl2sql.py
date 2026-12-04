@@ -460,7 +460,7 @@ class NL2SQLEngine:
         tsql, tparams, tname = self._term_filter(ctx)
         sql = f"""SELECT c.instructor, GROUP_CONCAT(c.course_code || '-' || c.section, ', ') AS sections,
                          GROUP_CONCAT(DISTINCT c.title) AS courses, SUM(c.enrolled) AS students,
-                         COALESCE(u.username, '') AS username
+                         MAX(COALESCE(u.username, '')) AS username
                   FROM courses c LEFT JOIN users u ON u.full_name = c.instructor
                   WHERE {cond}{tsql} AND c.instructor != ''
                   GROUP BY c.instructor ORDER BY c.instructor"""

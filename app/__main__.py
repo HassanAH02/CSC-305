@@ -26,7 +26,13 @@ def main(argv: Optional[List[str]] = None) -> int:
         description="Smart University Resource Optimizer (CSC 305, Group 5MA2 Team 6)",
     )
     parser.add_argument("--self-test", action="store_true", help="run the headless verification suite and exit")
-    parser.add_argument("--db", metavar="PATH", help="SQLite database file (default: per-user data folder)")
+    parser.add_argument("--db", metavar="PATH_OR_URL",
+                        help="SQLite database file or postgresql:// URL (default: per-user data folder)")
+    parser.add_argument("--web", action="store_true", help="serve the web version instead of opening the desktop app")
+    parser.add_argument("--host", default=os.environ.get("SURO_HOST", "127.0.0.1"),
+                        help="web: address to listen on (0.0.0.0 = every network interface)")
+    parser.add_argument("--port", type=int, default=int(os.environ.get("SURO_PORT", "8000")), help="web: port")
+    parser.add_argument("--threads", type=int, default=8, help="web: worker threads")
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = parser.parse_args(argv)
 
@@ -34,6 +40,15 @@ def main(argv: Optional[List[str]] = None) -> int:
         from .selftest import run_automated_verification_suite
 
         return 0 if run_automated_verification_suite() else 1
+
+    if args.web:
+        try:
+            from .web import run
+        except ImportError as exc:
+            print(f"The web version needs Flask: pip install -e \".[web]\" ({exc})", file=sys.stderr)
+            return 2
+        run(args.db, host=args.host, port=args.port, threads=args.threads)
+        return 0
 
     if not has_display():
         print(

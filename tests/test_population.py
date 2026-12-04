@@ -55,7 +55,7 @@ class TestPopulation(unittest.TestCase):
             SELECT COUNT(*) AS n FROM (
               SELECT r.user_id, m.weekday, m.time_slot, COUNT(*) AS k
               FROM registrations r JOIN course_meetings m ON m.course_id = r.course_id
-              GROUP BY r.user_id, m.weekday, m.time_slot HAVING k > 1)""")
+              GROUP BY r.user_id, m.weekday, m.time_slot HAVING COUNT(*) > 1)""")
         self.assertEqual(clashes, 0)
 
     def test_no_new_admin_accounts(self):

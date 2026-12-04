@@ -23,12 +23,13 @@ This lab teaching Python programming in the context of AI development — data h
 
 **Try it in your browser, no download:** click the badge above (or *Code > Codespaces > Create codespace*), wait for it to build, then open the **Desktop (app)** port (6080) from the *Ports* tab and click **Connect**. The app is already running there. Details in [.devcontainer/README.md](.devcontainer/README.md).
 
-A desktop app for booking university labs and study rooms: plain-English search (NL2SQL), conflict-free booking with role-based cancel rights, GPU/display hardware matching, peak-load forecasting and an SQL-trigger audit log. Python 3.10+, standard library only (Tkinter + SQLite).
+A desktop and web app for booking university labs and study rooms: plain-English search (NL2SQL), conflict-free booking with role-based cancel rights, GPU/display hardware matching, peak-load forecasting and an SQL-trigger audit log. Python 3.10+; the desktop app uses the standard library only (Tkinter + SQLite), the web version adds Flask.
 
 ```
 python -m app                  # open the desktop app (Windows, macOS, Linux)
 python -m app --self-test      # headless 6-suite check
 python -m app --db my.db       # use a specific database file
+python -m app --web            # web version on http://127.0.0.1:8000 (pip install -e ".[web]" first)
 python -m pytest               # full test suite (pip install -e ".[dev]" first)
 ```
 
@@ -151,6 +152,57 @@ The floor plans are a schematic drawn after the web map (`app/campus_plan.py`); 
 ![Campus map, second floor](docs/screenshots/map_floor2.png)
 ![Campus map, third floor](docs/screenshots/map_floor3.png)
 
+### Web version (browser and phone)
+
+![Web dashboard](docs/screenshots/web_dashboard.png)
+
+The whole app also runs as a website, so students, teachers and administrators can use it from any browser or phone without installing anything. It uses the same services and the same database as the desktop app, so both can run side by side.
+
+**Run it on your computer (Windows, macOS or Linux):**
+
+```
+pip install -e ".[web]"          # Flask + waitress, once
+python -m app --web              # then open http://127.0.0.1:8000
+```
+
+The first visit asks you to create the administrator account and can add the sample campus (rooms, courses, about 200 students and teachers, bookings). Everyone else signs in with the accounts the administrator creates. To let other devices on your network (your phone, classmates) open it, run `python -m app --web --host 0.0.0.0` and browse to `http://<your-computer's-IP>:8000`. Other options: `--port 8080`, `--db my.db`, `--threads 16`.
+
+**Pages:** sign-in with 2-step verification, dashboard (bookings, today's classes, AI room-demand forecast, notifications), Book a room (hardware matcher with one-click free slots), Timetable (every room by slot, click a free slot to book), Courses, Study planner (registration, plan to graduation, passed courses, advisor chat), AI search, Campus map (floor plans, search, nearest places and directions), My account (e-mail, language, 2-step setup with QR code, sessions), and for administrators Users, Rooms, Time slots, All bookings, Audit log and the Security Center.
+
+* **Phones and tablets:** the layout adapts to small screens with a slide-out menu and a bottom bar; it can be added to the home screen.
+* **Arabic and English:** the ع / EN button (or the browser's language) switches the interface, with a full right-to-left layout in Arabic. Messages that come from the back-end services are still in English.
+* **Dark and light themes**, remembered per browser.
+* **Notifications:** booking confirmations, a booking cancelled by an administrator, registration changes, role changes, password resets and Security Center alerts appear under the bell. Users who add an e-mail address in *My account* can get them by e-mail too.
+* **Security:** the same accounts, lockout, password policy and 2-step verification as the desktop app; every web sign-in shows up in the Security Center with its browser and IP address, administrators can sign a web session out, and the idle-timeout policy signs inactive browsers out. Forms are protected against CSRF, cookies are HttpOnly and SameSite, and pages send strict security headers.
+
+**PostgreSQL instead of the SQLite file.** For many users, run the app on a PostgreSQL server; the tables are created on first start:
+
+```
+pip install -e ".[web,postgres]"
+python -m app --web --db postgresql://user:password@localhost:5432/university
+```
+
+`app/dbcompat.py` lets every existing service run unchanged on PostgreSQL by translating the SQLite statements, and the whole test suite runs against PostgreSQL in CI. `SURO_DB_URL` can hold the URL instead of `--db`. The desktop app accepts the same URL.
+
+**Settings for a real server** (environment variables):
+
+| Variable | Use |
+|---|---|
+| `SURO_SECRET_KEY` | Long random string that signs the session cookies (otherwise one is generated in `~/.smart_university_optimizer/web_secret.key`) |
+| `SURO_SECURE_COOKIES=1` | Send cookies over HTTPS only (set it when the site runs behind HTTPS) |
+| `SURO_DB_URL` | Database file or `postgresql://` URL |
+| `SURO_SMTP_HOST`, `SURO_SMTP_PORT`, `SURO_SMTP_USER`, `SURO_SMTP_PASSWORD`, `SURO_SMTP_FROM` | Outgoing e-mail for notifications (STARTTLS on 587 by default, `SURO_SMTP_SSL=1` for 465). Without them, notifications stay in the app |
+| `SURO_PUBLIC_URL` | The site's address, used for links in e-mails |
+| `ANTHROPIC_API_KEY` | Optional: lets AI search use Claude |
+
+Run one web process (it can use many threads with `--threads`); the 2-step sign-in step is held in that process's memory.
+
+**Adding pages.** Each page group is a small Flask blueprint in `app/web/views/` with a `register(app)` function that adds its routes and its menu entry (`NavItem`: label, icon, menu section, which roles see it). New features such as an LMS, student records or a teacher portal add their own module the same way and list it in `EXTRA_MODULES` in `app/web/__init__.py` (or the `SURO_WEB_MODULES` environment variable); the menu, sign-in check, roles, CSRF, translations and notifications come for free. See the docstring in `app/web/core.py`.
+
+![Arabic, dark mode](docs/screenshots/web_arabic_dark.png)
+![Study planner](docs/screenshots/web_planner.png)
+![Phone](docs/screenshots/web_mobile.png)
+
 ![Dashboard](docs/screenshots/light_dashboard.png)
 ![Timetable, dark mode](docs/screenshots/dark_timetable.png)
 
@@ -168,6 +220,9 @@ The floor plans are a schematic drawn after the web map (`app/campus_plan.py`); 
 | `app/sessions.py`, `app/security_gui.py` | Security Center: sessions, sign-in/sign-out history, security events, alerts, policy, My account window and idle sign-out |
 | `app/qrcode.py`, `app/security_seed.py` | QR code generator for 2-step setup, and the sample sign-in history |
 | `app/gui.py` | Desktop GUI: sidebar app with dashboard, visual timetable, bookings, AI search, matcher, forecast and audit log; dark/light theme |
+| `app/web/` | Web version: Flask app, pages (`views/`), templates, CSS/JS, English/Arabic text |
+| `app/dbcompat.py` | PostgreSQL support behind the sqlite3 interface |
+| `app/notifications.py` | In-app notifications, e-mail delivery and user preferences |
 | `app/selftest.py`, `tests/` | Self-test suite and unit tests (run in CI on Windows, macOS and Linux) |
 | `schema/schema_mysql.sql` | MySQL 8 production DDL |
 | `docs/diagrams/` | PlantUML ER, use-case, class and sequence diagrams |

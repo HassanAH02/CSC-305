@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><div><h1>{{ _("All bookings") }}</h1><p>{{ _("Every reservation; book for someone or cancel one. The owner is notified.") }}</p></div>
+  <div class="actions"><a class="btn" href="{{ url_for('bookings.all_bookings', date=day, status=status, format='csv') }}">{{ m.icon("download") }} CSV</a></div></div>
+<details class="card"><summary>{{ _("Book on behalf of someone") }}</summary>
+  <form method="post" action="{{ url_for('bookings.create') }}" class="form-row" style="margin-top:.8rem">{{ m.csrf() }}<input type="hidden" name="next" value="{{ request.full_path }}">
+    <div class="field"><label>{{ _("Person") }}</label><select name="for_user">{% for u in users %}<option value="{{ u.user_id }}">{{ u.full_name }} ({{ u.username }})</option>{% endfor %}</select></div>
+    <div class="field"><label>{{ _("Room") }}</label><select name="facility_id">{% for r in rooms %}<option value="{{ r.facility_id }}">{{ r.room_code }}</option>{% endfor %}</select></div>
+    <div class="field"><label>{{ _("Date") }}</label><input type="date" name="date" value="{{ today.isoformat() }}"></div>
+    <div class="field"><label>{{ _("Time slot") }}</label><select name="slot">{% for s in slots %}<option>{{ s }}</option>{% endfor %}</select></div>
+    <div class="field"><label>{{ _("Purpose") }}</label><input name="purpose"></div>
+    <div class="field"><button class="btn primary">{{ _("Book") }}</button></div>
+  </form></details>
+<div class="card flush" style="margin-top:1rem">
+  <form class="toolbar" method="get" style="padding:1rem 1.25rem 0">
+    <div class="field"><label>{{ _("Date") }}</label><input type="date" name="date" value="{{ day }}"></div>
+    <div class="field"><label>{{ _("Status") }}</label><select name="status"><option value="Confirmed" {{ 'selected' if status == 'Confirmed' }}>{{ _("Confirmed") }}</option>
+      <option value="Cancelled" {{ 'selected' if status == 'Cancelled' }}>{{ _("Cancelled") }}</option><option value="all" {{ 'selected' if status == 'all' }}>{{ _("All") }}</option></select></div>
+    <div class="field"><label>{{ _("Search") }}</label><input type="search" data-filter="#all-bookings" placeholder="{{ _('Name, room, purpose') }}"></div>
+    <button class="btn">{{ _("Apply") }}</button></form>
+  <div class="table-wrap"><table id="all-bookings"><thead><tr><th>#</th><th>{{ _("Date") }}</th><th>{{ _("Time") }}</th><th>{{ _("Room") }}</th><th>{{ _("Booked by") }}</th><th>{{ _("Purpose") }}</th><th>{{ _("Status") }}</th><th></th></tr></thead><tbody>
+    {% for b in rows %}<tr><td>{{ b.booking_id }}</td><td><bdi class="ltr">{{ b.booking_date }}</bdi></td><td><bdi class="ltr">{{ b.time_slot }}</bdi></td><td>{{ b.room_code }}</td>
+      <td>{{ b.full_name }}<span class="sub">{{ b.username }} · {{ _(b.role) }}</span></td><td>{{ b.purpose }}</td>
+      <td><span class="badge {{ 'green' if b.status == 'Confirmed' else '' }}">{{ _(b.status) }}</span></td>
+      <td>{% if b.status == 'Confirmed' %}{{ m.post_button(url_for('bookings.cancel', booking_id=b.booking_id, next=request.full_path), _("Cancel"), cls="btn small danger", confirm=_("Cancel this booking? The owner will be notified.")) }}{% endif %}</td></tr>
+    {% else %}<tr><td colspan="8">{{ m.empty(_("No bookings found.")) }}</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% endblock %}

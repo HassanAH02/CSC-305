@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><div><h1>{{ _("My account") }}</h1><p>{{ user.full_name }} · {{ user.username }} · {{ _(user.role) }}</p></div>
+  <div class="actions"><a class="btn" href="{{ url_for('auth.change_password') }}">{{ m.icon("key") }} {{ _("Change password") }}</a></div></div>
+<div class="grid grid-2">
+  <section class="card" id="notifications">
+    <h2>{{ _("Notifications and language") }}</h2>
+    <form method="post">{{ m.csrf() }}<input type="hidden" name="action" value="prefs">
+      <div class="field"><label for="email">{{ _("E-mail address") }}</label><input id="email" name="email" type="email" value="{{ prefs.email }}" placeholder="name@iau.edu.sa"></div>
+      <div class="field"><label class="check"><input type="checkbox" name="email_notifications" value="1" {{ 'checked' if prefs.email_notifications }}> {{ _("Also send my notifications by e-mail") }}</label>
+        {% if not mail_ready %}<small class="muted">{{ _("E-mail sending isn't configured on this server yet; notifications still appear in the app.") }}</small>{% endif %}</div>
+      <div class="field"><label for="language">{{ _("Language") }}</label>
+        <select id="language" name="language"><option value="en" {{ 'selected' if lang == 'en' }}>English</option><option value="ar" {{ 'selected' if lang == 'ar' }}>العربية</option></select></div>
+      <button class="btn primary">{{ _("Save") }}</button>
+    </form>
+    <form method="post" style="margin-top:.75rem">{{ m.csrf() }}<input type="hidden" name="action" value="test_email"><button class="btn small">{{ _("Send me a test notification") }}</button></form>
+  </section>
+  <section class="card">
+    <h2>{{ _("2-step verification") }}</h2>
+    {% if user.totp_enabled %}
+      <p><span class="badge green">{{ m.icon("check") }} {{ _("On") }}</span> {{ _("{n} recovery codes left.", n=codes_left) }}</p>
+      <form method="post" class="form-row">{{ m.csrf() }}
+        <div class="field"><label for="pw2">{{ _("Current password") }}</label><input id="pw2" name="password" type="password" required></div>
+        <div class="field" style="display:flex;gap:.5rem">
+          <button class="btn" name="action" value="new_codes">{{ _("New recovery codes") }}</button>
+          <button class="btn danger" name="action" value="disable_2fa" data-confirm="{{ _('Turn off 2-step verification?') }}">{{ _("Turn off") }}</button></div>
+      </form>
+    {% else %}
+      <p class="muted">{{ _("Protect your account with a code from an authenticator app (Google Authenticator, Microsoft Authenticator, Authy) when you sign in.") }}</p>
+      <a class="btn primary" href="{{ url_for('home.two_step_setup') }}">{{ m.icon("shield") }} {{ _("Turn on 2-step verification") }}</a>
+    {% endif %}
+  </section>
+  <section class="card flush span-2">
+    <div class="card-head"><h2>{{ _("Where I'm signed in") }}</h2>
+      {% if sessions|length > 1 %}<form method="post">{{ m.csrf() }}<input type="hidden" name="action" value="end_others"><button class="btn small danger">{{ _("Sign out everywhere else") }}</button></form>{% endif %}</div>
+    <div class="table-wrap"><table><thead><tr><th>{{ _("Device") }}</th><th>{{ _("Signed in") }}</th><th>{{ _("Last active") }}</th><th>{{ _("2-step") }}</th></tr></thead><tbody>
+      {% for s in sessions %}<tr><td>{{ s.device }}</td><td>{{ s.started_at[:16] }}</td><td>{{ s.idle }}</td><td>{{ _("Yes") if s.used_2fa else _("No") }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+  <section class="card flush span-2">
+    <div class="card-head"><h2>{{ _("Recent account activity") }}</h2></div>
+    <div class="table-wrap"><table><thead><tr><th>{{ _("When") }}</th><th>{{ _("Event") }}</th><th>{{ _("Device") }}</th><th>{{ _("Details") }}</th></tr></thead><tbody>
+      {% for e in activity %}<tr><td>{{ e.occurred_at[:16] }}</td><td>{{ m.severity(e.severity) }} {{ _(e.label) }}</td><td>{{ e.device }}</td><td>{{ e.details }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+</div>
+{% endblock %}

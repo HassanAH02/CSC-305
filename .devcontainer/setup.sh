@@ -11,7 +11,7 @@ if ! python -c "import tkinter" 2>/dev/null; then
 fi
 
 python -m pip install --upgrade pip
-python -m pip install -e ".[dev]"
+python -m pip install -e ".[dev,web]"
 
 # Quick headless check so a broken build shows up in the creation log.
 python -m app --self-test || echo "Self-test reported a problem (see above)."

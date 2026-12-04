@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><div><h1>{{ _("Turn on 2-step verification") }}</h1><p>{{ _("Scan the code with your authenticator app, then enter the 6-digit code it shows.") }}</p></div></div>
+<div class="card" style="max-width:720px">
+  <div class="grid grid-2">
+    <div class="qr">{{ qr|safe }}<p class="muted" style="margin-top:.6rem">{{ _("Can't scan? Enter this key:") }}<br><code>{{ secret }}</code></p></div>
+    <form method="post">{{ m.csrf() }}
+      <div class="field"><label for="code">{{ _("6-digit code") }}</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></div>
+      <div class="field"><label for="password">{{ _("Current password") }}</label><input id="password" name="password" type="password" required></div>
+      <button class="btn primary">{{ _("Turn on") }}</button>
+      <a class="btn ghost" href="{{ url_for('home.account') }}">{{ _("Cancel") }}</a>
+    </form>
+  </div>
+</div>
+{% endblock %}

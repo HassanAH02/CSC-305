@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="page-head"><div><h1>{{ _("Notifications") }}</h1><p>{{ _("Bookings, registration, account and security updates.") }}</p></div>
+  <div class="actions">{{ m.post_button(url_for('home.mark_read'), _("Mark all as read"), cls="btn") }}
+    <a class="btn" href="{{ url_for('home.account') }}#notifications">{{ m.icon("mail") }} {{ _("E-mail settings") }}</a></div></div>
+<div class="card">
+  {% if items %}<ul class="list">{% for n in items %}
+    <li class="note {{ 'unread' if not n.read_at }}">
+      <span class="badge {{ {'booking': 'blue', 'course': 'teal', 'security': 'red', 'account': 'amber'}.get(n.category, '') }}">{{ _(n.category|capitalize) }}</span>
+      <div class="grow"><div class="title">{{ n.title }}</div><div class="meta">{{ n.body }}</div>
+        <div class="meta faint">{{ n.created_at[:16] }}{% if n.emailed %} · {{ _("e-mailed") }}{% endif %}</div></div>
+      {% if not n.read_at or n.link %}
+      <form method="post" action="{{ url_for('home.mark_read') }}" class="inline">{{ m.csrf() }}<input type="hidden" name="id" value="{{ n.notification_id }}">
+        <input type="hidden" name="go" value="{{ n.link }}">
+        <button class="btn small">{{ _("Open") if n.link else _("Mark as read") }}</button></form>{% endif %}
+    </li>{% endfor %}</ul>
+  {% else %}{{ m.empty(_("No notifications yet."), "bell") }}{% endif %}
+</div>
+{% endblock %}

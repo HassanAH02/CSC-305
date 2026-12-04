@@ -1,0 +1,7 @@
+{% extends "base.html" if user else "auth_base.html" %}
+{% block content %}{% block form %}
+<div class="card" style="max-width:560px">
+  <h1>{{ code }}</h1><p>{{ message }}</p>
+  <a class="btn primary" href="{{ url_for('home.dashboard') }}">{{ _("Back to the dashboard") }}</a>
+</div>
+{% endblock %}{% endblock %}

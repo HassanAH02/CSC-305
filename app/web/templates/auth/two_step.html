@@ -1,0 +1,12 @@
+{% extends "auth_base.html" %}
+{% block form %}
+<h1>{{ _("2-step verification") }}</h1>
+<p class="muted">{{ _("Hi {name}. Enter the 6-digit code from your authenticator app, or one of your recovery codes.", name=name) }}</p>
+{% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
+<form method="post">{{ m.csrf() }}
+  <div class="field"><label for="code">{{ _("Code") }}</label>
+    <input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" required autofocus maxlength="9" style="font-size:1.3rem;letter-spacing:.3em;text-align:center"></div>
+  <button class="btn primary block">{{ _("Verify") }}</button>
+</form>
+<p style="margin-top:1rem"><a href="{{ url_for('auth.login') }}">{{ _("Use a different account") }}</a></p>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% set active = "security" %}
+{% block content %}{% include "security/_tabs.html" %}
+<div class="card flush">
+  <form class="toolbar" method="get" style="padding:1rem 1.25rem 0">
+    <div class="field"><input type="search" name="q" value="{{ q }}" placeholder="{{ _('Name, username or device') }}"></div>
+    <div class="field"><select name="days" data-auto>{% for d, label in [(1, "Today"), (7, "7 days"), (30, "30 days"), (0, "All time")] %}<option value="{{ d }}" {{ 'selected' if days == d }}>{{ _(label) }}</option>{% endfor %}</select></div>
+    <button class="btn">{{ _("Search") }}</button><a class="btn" href="{{ url_for('security.history', q=q, days=days, format='csv') }}">{{ m.icon("download") }} CSV</a>
+    <span class="muted" style="align-self:center">{{ _("{n} sessions", n=total) }}</span></form>
+  <div class="table-wrap"><table><thead><tr><th>{{ _("Person") }}</th><th>{{ _("Signed in") }}</th><th>{{ _("Signed out") }}</th><th>{{ _("Duration") }}</th><th>{{ _("How it ended") }}</th><th class="hide-sm">{{ _("Device") }}</th></tr></thead><tbody>
+    {% for s in rows %}<tr><td><b>{{ s.full_name }}</b><span class="sub">{{ s.username }}</span></td><td>{{ s.started_at[:16] }}</td><td>{{ (s.ended_at or '')[:16] or '—' }}</td><td>{{ s.duration }}</td>
+      <td>{% if s.ended_at %}<span class="badge {{ 'amber' if 'admin' in (s.end_reason or '') or 'lost' in (s.end_reason or '') else '' }}">{{ _(s.end_reason or '') }}</span>{% else %}<span class="badge green">{{ _("Signed in") }}</span>{% endif %}</td><td class="hide-sm">{{ s.device }}</td></tr>{% endfor %}
+  </tbody></table></div></div>
+{% endblock %}

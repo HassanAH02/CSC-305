@@ -1,0 +1,15 @@
+{% extends "auth_base.html" %}
+{% block form %}
+<h1>{{ _("Welcome! Let's set up") }}</h1>
+<p class="muted">{{ _("Create the first administrator account. You can add everyone else afterwards.") }}</p>
+{% if error %}<div class="flash error" role="alert">{{ error }}</div>{% endif %}
+<form method="post">{{ m.csrf() }}
+  <div class="field"><label for="full_name">{{ _("Full name") }}</label><input id="full_name" name="full_name" value="{{ form.get('full_name', '') }}" required></div>
+  <div class="field"><label for="username">{{ _("Username") }}</label><input id="username" name="username" value="{{ form.get('username', '') }}" autocapitalize="none" required></div>
+  <div class="field"><label for="password">{{ _("Password") }}</label><input id="password" name="password" type="password" autocomplete="new-password" required>
+    <small class="muted">{{ rules }}</small></div>
+  <div class="field"><label for="confirm">{{ _("Confirm password") }}</label><input id="confirm" name="confirm" type="password" autocomplete="new-password" required></div>
+  <div class="field"><label class="check"><input type="checkbox" name="samples" value="1" checked> {{ _("Add sample rooms, courses, people and bookings") }}</label></div>
+  <button class="btn primary block">{{ _("Create administrator") }}</button>
+</form>
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% set active = "security" %}
+{% block content %}{% include "security/_tabs.html" %}
+<div class="card flush">
+  <form class="toolbar" method="get" style="padding:1rem 1.25rem 0">
+    <div class="field"><input type="search" name="q" value="{{ q }}" placeholder="{{ _('Search') }}"></div>
+    <div class="field"><select name="type" data-auto><option value="">{{ _("All events") }}</option>{% for k, label in labels.items() %}<option value="{{ k }}" {{ 'selected' if kind == k }}>{{ _(label) }}</option>{% endfor %}</select></div>
+    <div class="field"><select name="days" data-auto>{% for d, label in [(1, "Today"), (7, "7 days"), (30, "30 days"), (0, "All time")] %}<option value="{{ d }}" {{ 'selected' if days == d }}>{{ _(label) }}</option>{% endfor %}</select></div>
+    <button class="btn">{{ _("Search") }}</button><a class="btn" href="{{ url_for('security.events', q=q, days=days, type=kind, format='csv') }}">{{ m.icon("download") }} CSV</a>
+    <span class="muted" style="align-self:center">{{ _("{n} events", n=total) }}</span></form>
+  <div class="table-wrap"><table><thead><tr><th>{{ _("When") }}</th><th>{{ _("Event") }}</th><th>{{ _("Person") }}</th><th class="hide-sm">{{ _("Device") }}</th><th>{{ _("Details") }}</th></tr></thead><tbody>
+    {% for e in rows %}<tr><td style="white-space:nowrap">{{ e.occurred_at[:16] }}</td><td>{{ m.severity(e.severity) }} {{ _(e.label) }}</td><td>{{ e.full_name or e.username }}<span class="sub">{{ e.username }}</span></td><td class="hide-sm">{{ e.device }}</td><td>{{ e.details }}</td></tr>{% endfor %}
+  </tbody></table></div></div>
+{% endblock %}

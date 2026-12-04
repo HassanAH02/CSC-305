@@ -1,0 +1,3 @@
+<div class="page-head"><div><h1>{{ _("Security Center") }}</h1><p>{{ _("Who signs in and out, alerts, 2-step verification and the security policy.") }}</p></div></div>
+<nav class="tabs">{% for key, ep, label in [("overview", "security.overview", "Overview"), ("sessions", "security.active", "Signed in now"), ("history", "security.history", "Sign-in history"), ("events", "security.events", "Security events"), ("alerts", "security.alerts", "Alerts"), ("policy", "security.policy", "Policy")] %}
+  <a href="{{ url_for(ep) }}" class="{{ 'active' if tab == key }}">{{ _(label) }}</a>{% endfor %}</nav>
