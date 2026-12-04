@@ -405,13 +405,21 @@ class LearningService:
             return None
         if self.is_teaching_role(user["role"]):
             names = [n.strip() for n in (course["instructor"] or "").split(",")]
-            if user["full_name"] in names or self._one(
-                    "SELECT 1 AS x FROM course_staff WHERE course_id = ? AND user_id = ?", (course_id, user["user_id"])):
+            if user["full_name"] in names or course_id in self._staff_course_ids(user["user_id"]):
                 return "instructor"
         if self._one("SELECT 1 AS x FROM registrations WHERE course_id = ? AND user_id = ?",
                      (course_id, user["user_id"])):
             return "student"
         return None
+
+    def _staff_course_ids(self, user_id: int) -> set:
+        """Sections the user was assigned to: ``course_staff`` here, plus ``course_instructors``
+        when the teacher portal (app.teaching) is installed."""
+        ids = {r["course_id"] for r in self._rows("SELECT course_id FROM course_staff WHERE user_id = ?", (user_id,))}
+        if self._one("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'course_instructors'"):
+            ids |= {r["course_id"] for r in self._rows("SELECT course_id FROM course_instructors WHERE user_id = ?",
+                                                        (user_id,))}
+        return ids
 
     def can_manage(self, actor: Optional[Dict[str, Any]], course_id: int) -> bool:
         return self.course_role(actor, course_id) in ("admin", "instructor")
@@ -448,10 +456,10 @@ class LearningService:
         elif self.is_teaching_role(user["role"]):
             rows = [r for r in self._rows(base + where + order, params)
                     if user["full_name"] in [n.strip() for n in (r["instructor"] or "").split(",")]]
-            staff = self._rows(base + where + " AND c.course_id IN (SELECT course_id FROM course_staff WHERE user_id = ?)"
-                               + order, params + [user["user_id"]])
+            assigned = self._staff_course_ids(user["user_id"])
             seen = {r["course_id"] for r in rows}
-            rows += [r for r in staff if r["course_id"] not in seen]
+            rows += [r for r in self._rows(base + where + order, params)
+                     if r["course_id"] in assigned and r["course_id"] not in seen]
             rows.sort(key=lambda r: (r["course_code"], r["section"]))
             role = "instructor"
         else:
