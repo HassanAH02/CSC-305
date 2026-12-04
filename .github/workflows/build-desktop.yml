@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write  # needed only to attach builds to a GitHub Release on v* tags
+  contents: write  # needed to publish the builds as a GitHub Release
 
 jobs:
   build:
@@ -50,9 +50,13 @@ jobs:
 
       - name: Work out version
         id: ver
+        shell: bash
         run: |
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_REF" == refs/heads/main && -f pyproject.toml ]]; then
+            # Builds from main are named after the version in pyproject.toml.
+            echo "version=$(python -c 'import tomllib;print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')" >> "$GITHUB_OUTPUT"
           else
             echo "version=1.0.0+${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
           fi
@@ -69,8 +73,52 @@ jobs:
           path: dist/release/*
           if-no-files-found: error
 
-      - name: Attach to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+  # Publish the builds as a GitHub Release so people can download them.
+  # On main: creates release v<pyproject version> the first time that version
+  # builds (bump the version in pyproject.toml to publish a new release).
+  # On a v* tag: creates or updates that tag's release.
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Work out release tag
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            TAG="$GITHUB_REF_NAME"
+          else
+            TAG="v$(python3 -c 'import tomllib;print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if gh release view "$TAG" >/dev/null 2>&1; then EXISTS=true; else EXISTS=false; fi
+          echo "exists=$EXISTS" >> "$GITHUB_OUTPUT"
+          echo "Release $TAG exists: $EXISTS"
+
+      - uses: actions/download-artifact@v4
+        if: steps.rel.outputs.exists == 'false' || startsWith(github.ref, 'refs/tags/v')
         with:
-          files: dist/release/*
+          path: release-files
+          merge-multiple: true
+
+      - name: Create or update the release
+        if: steps.rel.outputs.exists == 'false' || startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.rel.outputs.tag }}
+        run: |
+          ls -lh release-files
+          if [ "${{ steps.rel.outputs.exists }}" = "true" ]; then
+            gh release upload "$TAG" release-files/* --clobber
+          else
+            gh release create "$TAG" release-files/* \
+              --target "$GITHUB_SHA" \
+              --title "Smart University Resource Optimizer $TAG" \
+              --notes-file packaging/RELEASE_NOTES.md \
+              --latest
+          fi
