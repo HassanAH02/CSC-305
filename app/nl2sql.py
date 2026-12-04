@@ -176,7 +176,9 @@ class NL2SQLEngine:
         if self.llm is not None and getattr(self.llm, "available", lambda: False)():
             try:
                 sql, explanation = self.llm.translate(natural_query, self._llm_context())
-                rows = self.db.execute_readonly_sql(sql)
+                from .llm_sql import scrub_rows
+
+                rows = scrub_rows(self.db.execute_readonly_sql(sql))
                 return sql, "Claude: " + explanation, rows
             except Exception as exc:  # network, quota, bad SQL: fall back to the built-in engine
                 llm_error = f" (Claude was unavailable: {_friendly_error(exc)}; answered by the built-in engine.)"

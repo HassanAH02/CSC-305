@@ -50,22 +50,22 @@ class TestSignInScreen(unittest.TestCase):
 
     def test_setup_then_sign_in(self):
         self.screen.show_setup()
-        self._fill("Owner", "owner", "Owner2026", "Different1")
+        self._fill("Owner", "owner", "Lantern2026", "Different1")
         self.assertIn("match", self._error_text())
-        self._fill("Owner", "owner", "Owner2026", "Owner2026")
+        self._fill("Owner", "owner", "Lantern2026", "Lantern2026")
         self.assertFalse(self.accounts.needs_setup())
         self.assertGreater(len(self.accounts.list_rooms()), 0, "sample data box is ticked by default")
         self._fill("owner", "bad-password")
         self.assertIn("Incorrect", self._error_text())
         self.assertFalse(self.screen.done.get())
-        self._fill("owner", "Owner2026")
+        self._fill("owner", "Lantern2026")
         self.assertTrue(self.screen.done.get())
         self.assertEqual(self.screen.user["role"], "Administrator")
 
     def test_forced_password_change(self):
         from app.database import DEMO_PASSWORD
 
-        self.accounts.create_initial_admin("owner", "Owner", "Owner2026")
+        self.accounts.create_initial_admin("owner", "Owner", "Lantern2026")
         self.db.seed_demo_data()
         self.screen.show_login()
         self._fill("salsafwan", DEMO_PASSWORD)

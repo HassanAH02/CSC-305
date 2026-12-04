@@ -9,7 +9,11 @@ CREATE TABLE IF NOT EXISTS users (
     must_change_password TINYINT(1) NOT NULL DEFAULT 0,
     failed_attempts INT NOT NULL DEFAULT 0,
     locked_until DATETIME NULL,
-    last_login DATETIME NULL
+    last_login DATETIME NULL,
+    password_changed_at DATETIME NULL,
+    totp_secret VARCHAR(64) NULL,          -- base32 TOTP key (2-step verification)
+    totp_enabled TINYINT(1) NOT NULL DEFAULT 0,
+    recovery_codes TEXT NULL               -- JSON list of SHA-256 hashes of one-time codes
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS facilities (
@@ -134,4 +138,58 @@ CREATE TABLE IF NOT EXISTS audit_logs (
     user_id INT NOT NULL,
     details VARCHAR(255) NOT NULL,
     logged_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+-- Security Center: sign-in sessions, security events, alerts, policy, password history.
+CREATE TABLE IF NOT EXISTS login_sessions (
+    session_id INT AUTO_INCREMENT PRIMARY KEY,
+    token VARCHAR(64) NOT NULL UNIQUE,
+    user_id INT NOT NULL,
+    started_at DATETIME NOT NULL,
+    last_seen DATETIME NOT NULL,
+    ended_at DATETIME NULL,
+    end_reason VARCHAR(40) NULL,
+    device VARCHAR(120) NOT NULL DEFAULT '',
+    used_2fa TINYINT(1) NOT NULL DEFAULT 0,
+    INDEX idx_sessions_user (user_id, started_at),
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS security_events (
+    event_id INT AUTO_INCREMENT PRIMARY KEY,
+    occurred_at DATETIME NOT NULL,
+    user_id INT NULL,
+    username VARCHAR(64) NOT NULL DEFAULT '',
+    event_type VARCHAR(32) NOT NULL,
+    severity ENUM('info', 'warning', 'critical') NOT NULL DEFAULT 'info',
+    device VARCHAR(120) NOT NULL DEFAULT '',
+    details VARCHAR(255) NOT NULL DEFAULT '',
+    session_id INT NULL,
+    INDEX idx_secevents_time (occurred_at),
+    INDEX idx_secevents_user (username, occurred_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS security_alerts (
+    alert_id INT AUTO_INCREMENT PRIMARY KEY,
+    created_at DATETIME NOT NULL,
+    user_id INT NULL,
+    username VARCHAR(64) NOT NULL DEFAULT '',
+    alert_type VARCHAR(40) NOT NULL,
+    severity ENUM('info', 'warning', 'critical') NOT NULL,
+    message VARCHAR(255) NOT NULL,
+    status ENUM('Open', 'Acknowledged') NOT NULL DEFAULT 'Open',
+    acknowledged_by VARCHAR(64) NULL,
+    acknowledged_at DATETIME NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS security_settings (
+    `key` VARCHAR(64) PRIMARY KEY,
+    value VARCHAR(255) NOT NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS password_history (
+    user_id INT NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    changed_at DATETIME NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;

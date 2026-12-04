@@ -99,7 +99,7 @@ class FirstRunTests(unittest.TestCase):
         self.assertTrue(acc.needs_setup())
         self.assertEqual(db.execute_readonly_sql("SELECT COUNT(*) AS c FROM facilities")[0]["c"], 0)
         self.assertEqual(len(db.get_time_slots()), 5)
-        admin = acc.create_initial_admin("Owner", "Lab Owner", "Owner2026")
+        admin = acc.create_initial_admin("Owner", "Lab Owner", "Lantern2026")
         self.assertEqual(admin["role"], "Administrator")
         self.assertFalse(acc.needs_setup())
         with self.assertRaises(AdminPermissionError):
@@ -147,16 +147,16 @@ class UserAdminTests(Base):
                 call()
 
     def test_create_user_and_duplicate(self):
-        user = self.acc.create_user(self.admin, "New.User", "New User", "Faculty", "Welcome1")
+        user = self.acc.create_user(self.admin, "New.User", "New User", "Faculty", "Harbor77x")
         self.assertEqual(user["username"], "new.user")
         self.assertTrue(user["must_change_password"])
-        self.assertEqual(self.acc.authenticate("new.user", "Welcome1")["role"], "Faculty")
+        self.assertEqual(self.acc.authenticate("new.user", "Harbor77x")["role"], "Faculty")
         with self.assertRaises(ValidationError):
-            self.acc.create_user(self.admin, "new.user", "Dup", "Student", "Welcome1")
+            self.acc.create_user(self.admin, "new.user", "Dup", "Student", "Harbor77x")
         with self.assertRaises(ValidationError):
-            self.acc.create_user(self.admin, "x", "Bad", "Student", "Welcome1")
+            self.acc.create_user(self.admin, "x", "Bad", "Student", "Harbor77x")
         with self.assertRaises(ValidationError):
-            self.acc.create_user(self.admin, "badrole", "Bad", "Dean", "Welcome1")
+            self.acc.create_user(self.admin, "badrole", "Bad", "Dean", "Harbor77x")
 
     def test_cannot_lock_out_yourself_or_last_admin(self):
         with self.assertRaises(ValidationError):

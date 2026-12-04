@@ -40,13 +40,42 @@ The desktop app has a light and a dark theme (toggle in the header or with Ctrl+
 
 The app now opens on a sign-in screen. On first launch it asks you to create the administrator account and can add sample rooms, accounts and bookings (sample accounts use the password `Demo2026!` and must change it at first sign-in).
 
-* Passwords are stored as salted PBKDF2-SHA256 hashes (600,000 iterations), never in plain text. Five wrong passwords lock the account for 5 minutes.
+* Passwords are stored as salted PBKDF2-SHA256 hashes (600,000 iterations), never in plain text. Five wrong passwords lock the account for 5 minutes (administrators can change this in the Security Center).
 * Roles are Student, Faculty and Administrator. Students and Faculty can book and cancel their own bookings. Administrators also see the **Audit Log**, **Rooms**, **Users** and **Time Slots** pages.
 * **Rooms**: add rooms, edit their hardware and software, close a room for booking, or delete one that was never booked.
 * **Users**: create accounts, change roles, reset passwords (the user must pick a new one at next sign-in) and disable access. You can't remove the last administrator or your own admin rights.
 * **Time slots**: add, edit, close or delete daily booking periods. Overlapping slots are rejected, and slots that already have bookings can be closed but not changed.
 * Every sign-in and admin change is written to the audit log. Permission checks run in `app/accounts.py`, so they hold even outside the GUI.
 * Databases from the earlier demo version are upgraded automatically; the first-run screen then lets you claim an existing username as administrator.
+
+### Security Center: who signs in and out
+
+![Security Center overview](docs/screenshots/security_overview.png)
+
+Administrators get a **Security** page in the sidebar with six tabs:
+
+* **Overview**: people signed in now, sign-ins today, failed attempts in the last 24 hours, locked accounts and open alerts, a 14-day chart of sign-ins vs failed attempts, the busiest sign-in hours, the latest alerts and 2-step adoption.
+* **Signed in now**: every open session with its device, sign-in time, how long it has lasted and when it was last active (updates every 30 seconds). **Sign out selected** ends someone's session; their app returns to the sign-in screen within a minute.
+* **Sign-in history**: every session with sign-in time, sign-out time, duration, how it ended (signed out, timed out, closed the app, connection lost, signed out by admin, expired) and the device. Search by name, username or device; filter by today, 7 days, 30 days or all time; export to CSV.
+* **Security events**: every sign-in, failed attempt, lockout, unlock, password change or reset and 2-step change, colour-coded by severity.
+* **Alerts**: raised automatically for password guessing (3 failures in 10 minutes), locked accounts, username guessing (5 unknown usernames in 10 minutes), a sign-in right after failures, a new device, an administrator signing in between midnight and 5 AM, the same account on two devices, a disabled account used with the right password, and recovery codes being used. Mark them reviewed, unlock the account, or jump to the user's activity.
+* **Policy**: idle sign-out time (default 15 minutes), longest session, failed attempts before lockout and lockout length, minimum password length, upper/lower-case and symbol rules, blocking reuse of the last N passwords, and password expiry.
+
+![Sign-in history](docs/screenshots/security_history.png)
+
+For everyone:
+
+* **My account** (top bar) shows your 2-step status, when your password was last changed, where you're signed in (with *Sign out everywhere else*) and your recent sign-in activity, including failed attempts.
+* **2-step verification**: scan the QR code with Google or Microsoft Authenticator, Authy or 1Password (or type the key), confirm a code and your password, and save the 8 one-time recovery codes. Sign-in then asks for the 6-digit code. Administrators can reset it for someone who lost their phone (Users > Security).
+* **Automatic sign-out**: after the idle time a banner warns you a minute before, then the app signs you out and says why on the sign-in screen.
+* After you sign in, a message tells you when and on which device you last signed in, and warns you if there were failed attempts on your account since.
+* New passwords show a strength meter, and common passwords (`Password1`, `Welcome1`...) or passwords containing your name or username are refused.
+* The Users page shows who is locked and who uses 2-step, with **Unlock**, **Sign out everywhere**, **Reset 2-step** and **View sign-in activity**.
+* AI Search can never read password, 2-step or session data.
+
+The sample data includes a month of realistic sign-in history for the sample accounts and a few incidents to explore (a password-guessing attack that locked an account, someone trying `admin` and `root` at night, a sign-in from a new device). Your own administrator account starts with a clean history.
+
+![2-step verification setup](docs/screenshots/security_two_step.png)
 
 ### Blackboard courses and the two-term calendar
 
@@ -131,11 +160,13 @@ The floor plans are a schematic drawn after the web map (`app/campus_plan.py`); 
 | `app/nl2sql.py`, `app/llm_sql.py` | Natural language to parameterized SQL (people, courses, schedules, bookings, rooms) with guardrails, and the optional Claude engine |
 | `app/population.py` | Sample campus: students, faculty, transcripts, registrations and bookings |
 | `app/matcher.py` | Hardware matcher and peak-utilization forecaster |
-| `app/accounts.py`, `app/security.py` | Sign-in, password hashing, roles, and admin management of rooms, users and time slots |
+| `app/accounts.py`, `app/security.py` | Sign-in, password hashing and policy, 2-step verification (TOTP), roles, and admin management of rooms, users and time slots |
 | `app/academics.py`, `app/blackboard.py`, `app/courses_gui.py` | Two-term calendar, course timetable scheduler, Blackboard Learn connector and the Courses & Terms page |
 | `app/study_plans.py`, `app/advisor.py`, `app/planner_gui.py` | Official CCSIT study plans (CS, AI, CIS, CYS), AI advisor: prerequisites, automatic clash-free registration, year-by-year plan, plain-English requests, and the Study Planner page |
 | `app/campus_map.py`, `app/campus_plan.py` | Campus Map page and the floor plans, search and routing behind it |
-| `app/admin_gui.py` | Sign-in / first-run screen and the admin pages |
+| `app/admin_gui.py` | Sign-in / first-run screen (with the 2-step code step) and the admin pages |
+| `app/sessions.py`, `app/security_gui.py` | Security Center: sessions, sign-in/sign-out history, security events, alerts, policy, My account window and idle sign-out |
+| `app/qrcode.py`, `app/security_seed.py` | QR code generator for 2-step setup, and the sample sign-in history |
 | `app/gui.py` | Desktop GUI: sidebar app with dashboard, visual timetable, bookings, AI search, matcher, forecast and audit log; dark/light theme |
 | `app/selftest.py`, `tests/` | Self-test suite and unit tests (run in CI on Windows, macOS and Linux) |
 | `schema/schema_mysql.sql` | MySQL 8 production DDL |

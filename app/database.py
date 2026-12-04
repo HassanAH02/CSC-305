@@ -25,7 +25,11 @@ CREATE TABLE IF NOT EXISTS users (
     must_change_password TINYINT(1) NOT NULL DEFAULT 0,
     failed_attempts INT NOT NULL DEFAULT 0,
     locked_until DATETIME NULL,
-    last_login DATETIME NULL
+    last_login DATETIME NULL,
+    password_changed_at DATETIME NULL,
+    totp_secret VARCHAR(64) NULL,          -- base32 TOTP key (2-step verification)
+    totp_enabled TINYINT(1) NOT NULL DEFAULT 0,
+    recovery_codes TEXT NULL               -- JSON list of SHA-256 hashes of one-time codes
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS facilities (
@@ -151,6 +155,116 @@ CREATE TABLE IF NOT EXISTS audit_logs (
     details VARCHAR(255) NOT NULL,
     logged_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
+
+-- Security Center: sign-in sessions, security events, alerts, policy, password history.
+CREATE TABLE IF NOT EXISTS login_sessions (
+    session_id INT AUTO_INCREMENT PRIMARY KEY,
+    token VARCHAR(64) NOT NULL UNIQUE,
+    user_id INT NOT NULL,
+    started_at DATETIME NOT NULL,
+    last_seen DATETIME NOT NULL,
+    ended_at DATETIME NULL,
+    end_reason VARCHAR(40) NULL,
+    device VARCHAR(120) NOT NULL DEFAULT '',
+    used_2fa TINYINT(1) NOT NULL DEFAULT 0,
+    INDEX idx_sessions_user (user_id, started_at),
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS security_events (
+    event_id INT AUTO_INCREMENT PRIMARY KEY,
+    occurred_at DATETIME NOT NULL,
+    user_id INT NULL,
+    username VARCHAR(64) NOT NULL DEFAULT '',
+    event_type VARCHAR(32) NOT NULL,
+    severity ENUM('info', 'warning', 'critical') NOT NULL DEFAULT 'info',
+    device VARCHAR(120) NOT NULL DEFAULT '',
+    details VARCHAR(255) NOT NULL DEFAULT '',
+    session_id INT NULL,
+    INDEX idx_secevents_time (occurred_at),
+    INDEX idx_secevents_user (username, occurred_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS security_alerts (
+    alert_id INT AUTO_INCREMENT PRIMARY KEY,
+    created_at DATETIME NOT NULL,
+    user_id INT NULL,
+    username VARCHAR(64) NOT NULL DEFAULT '',
+    alert_type VARCHAR(40) NOT NULL,
+    severity ENUM('info', 'warning', 'critical') NOT NULL,
+    message VARCHAR(255) NOT NULL,
+    status ENUM('Open', 'Acknowledged') NOT NULL DEFAULT 'Open',
+    acknowledged_by VARCHAR(64) NULL,
+    acknowledged_at DATETIME NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS security_settings (
+    `key` VARCHAR(64) PRIMARY KEY,
+    value VARCHAR(255) NOT NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS password_history (
+    user_id INT NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    changed_at DATETIME NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+"""
+
+
+# Security Center tables (sessions, sign-in events, alerts, policy).
+SECURITY_SCHEMA = """
+CREATE TABLE IF NOT EXISTS login_sessions (
+    session_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    token TEXT NOT NULL UNIQUE,
+    user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    started_at TEXT NOT NULL,
+    last_seen TEXT NOT NULL,
+    ended_at TEXT,
+    end_reason TEXT,
+    device TEXT NOT NULL DEFAULT '',
+    used_2fa INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON login_sessions(user_id, started_at);
+CREATE INDEX IF NOT EXISTS idx_sessions_open ON login_sessions(ended_at);
+
+CREATE TABLE IF NOT EXISTS security_events (
+    event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    occurred_at TEXT NOT NULL,
+    user_id INTEGER,
+    username TEXT NOT NULL DEFAULT '',
+    event_type TEXT NOT NULL,
+    severity TEXT NOT NULL DEFAULT 'info',
+    device TEXT NOT NULL DEFAULT '',
+    details TEXT NOT NULL DEFAULT '',
+    session_id INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_secevents_time ON security_events(occurred_at);
+CREATE INDEX IF NOT EXISTS idx_secevents_user ON security_events(username, occurred_at);
+
+CREATE TABLE IF NOT EXISTS security_alerts (
+    alert_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    user_id INTEGER,
+    username TEXT NOT NULL DEFAULT '',
+    alert_type TEXT NOT NULL,
+    severity TEXT NOT NULL,
+    message TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'Open' CHECK (status IN ('Open', 'Acknowledged')),
+    acknowledged_by TEXT,
+    acknowledged_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS security_settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS password_history (
+    user_id INTEGER NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+    password_hash TEXT NOT NULL,
+    changed_at TEXT NOT NULL
+);
 """
 
 
@@ -211,6 +325,7 @@ class ResourceDatabase:
         self.conn.row_factory = sqlite3.Row
         self._initialize_schema_and_triggers()
         self._migrate_schema()
+        self._ensure_security_tables()
         self._seed_default_time_slots()
         if seed_demo:
             self._seed_initial_data()
@@ -395,6 +510,10 @@ class ResourceDatabase:
             ("failed_attempts", "INTEGER NOT NULL DEFAULT 0"),
             ("locked_until", "TEXT"),
             ("last_login", "TEXT"),
+            ("password_changed_at", "TEXT"),
+            ("totp_secret", "TEXT"),
+            ("totp_enabled", "INTEGER NOT NULL DEFAULT 0"),
+            ("recovery_codes", "TEXT"),
         ],
         "facilities": [("is_active", "INTEGER NOT NULL DEFAULT 1")],
     }
@@ -406,6 +525,11 @@ class ResourceDatabase:
                 for name, decl in columns:
                     if name not in existing:
                         self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+
+    def _ensure_security_tables(self) -> None:
+        """Sign-in sessions, security events, alerts, policy and password history."""
+        with self._lock:
+            self.conn.executescript(SECURITY_SCHEMA)
 
     def _seed_default_time_slots(self) -> None:
         with self._lock:

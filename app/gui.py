@@ -1324,10 +1324,13 @@ class ResourceOptimizerApp:
     def __init__(self, root: tk.Tk, db: ResourceDatabase, nl2sql: Optional[NL2SQLEngine] = None,
                  ml: Optional[HardwareAndMLEngine] = None, settings: Optional[Dict[str, Any]] = None,
                  accounts: Optional[Any] = None, user: Optional[Dict[str, Any]] = None,
-                 on_sign_out: Optional[Callable[[], None]] = None):
+                 on_sign_out: Optional[Callable[[], None]] = None, session: Optional[Dict[str, Any]] = None,
+                 on_session_end: Optional[Callable[[str, str], None]] = None):
         """``accounts`` (an :class:`app.accounts.AccountService`) adds the admin pages and
         password change; ``user`` + ``on_sign_out`` run the app for a signed-in user
-        instead of showing the demo profile picker."""
+        instead of showing the demo profile picker. ``session`` (from
+        ``accounts.security.start_session``) turns on the heartbeat and idle
+        sign-out; ``on_session_end(event, message)`` is called when it ends."""
         self.root = root
         self.db = db
         self.settings = settings if settings is not None else load_settings()
@@ -1339,6 +1342,8 @@ class ResourceOptimizerApp:
         self.current_user: Optional[Dict[str, Any]] = None
         self.accounts = accounts
         self.on_sign_out: Optional[Callable[[], None]] = None
+        self.session = session
+        self.session_guard: Optional[Any] = None
         self.pages: Dict[str, Page] = {}
         self.nav_items: Dict[str, Dict[str, Any]] = {}
         self.current_page: Optional[str] = None
@@ -1378,6 +1383,13 @@ class ResourceOptimizerApp:
         self._bind_keys()
         root.protocol("WM_DELETE_WINDOW", self.close)
         self._tick()
+        if session is not None and accounts is not None:
+            from .security_gui import SessionGuard
+
+            self.session_guard = SessionGuard(self, accounts.security, session,
+                                              on_session_end or (lambda _e, _m: self._sign_out()))
+            if user is not None:
+                root.after(600, lambda: self._welcome(user))
 
     # -- fonts & theme ------------------------------------------------------
     def _init_fonts(self) -> None:
@@ -1475,11 +1487,13 @@ class ResourceOptimizerApp:
         # header
         header = ttk.Frame(root, style="Header.TFrame", padding=(28, 12))
         header.grid(row=0, column=1, sticky="ew")
-        self.header_title = ttk.Label(header, text=APP_NAME, style="Header.TLabel", font=self.fonts["h3"])
-        self.header_title.pack(side=tk.LEFT)
-        ttk.Label(header, text="   " + APP_SUBTITLE, style="HeaderMuted.TLabel").pack(side=tk.LEFT)
+        # The right-hand controls are packed first so a narrow window shortens the title, not the buttons.
         right = ttk.Frame(header, style="Header.TFrame")
         right.pack(side=tk.RIGHT)
+        self.header_title = ttk.Label(header, text=APP_NAME, style="Header.TLabel", font=self.fonts["h3"])
+        self.header_title.pack(side=tk.LEFT)
+        self.header_subtitle = ttk.Label(header, text="   " + APP_SUBTITLE, style="HeaderMuted.TLabel")
+        self.header_subtitle.pack(side=tk.LEFT)
         self.theme_btn = ttk.Button(right, style="Header.TButton", command=self.toggle_theme)
         self.theme_btn.pack(side=tk.RIGHT, padx=(12, 0))
         self.sign_out_btn = ttk.Button(right, text="Sign out", style="Header.TButton", command=self._sign_out)
@@ -1652,12 +1666,39 @@ class ResourceOptimizerApp:
         """Switch the header from the profile dropdown to "Signed in as X · Sign out"."""
         self.on_sign_out = on_sign_out
         self.user_combo.pack_forget()
+        self.header_subtitle.pack_forget()  # the sidebar already shows it; make room for the account buttons
         self.user_name_label.pack(anchor=tk.W, before=self.user_combo.master.winfo_children()[-1])
         self.sign_out_btn.pack(side=tk.RIGHT, padx=(12, 0))
         if self.accounts is not None:
-            self.password_btn = ttk.Button(self.sign_out_btn.master, text="Change password", style="Header.TButton",
-                                           command=self._change_password)
-            self.password_btn.pack(side=tk.RIGHT, padx=(12, 0))
+            self.security_btn = ttk.Button(self.sign_out_btn.master, text="⛨  My account",
+                                           style="Header.TButton", command=self.open_account_security)
+            self.security_btn.pack(side=tk.RIGHT, padx=(12, 0))
+
+    def open_account_security(self) -> None:
+        from .security_gui import AccountSecurityDialog
+
+        if self.current_user and self.accounts is not None:
+            AccountSecurityDialog(self, self.accounts).wait_window()
+
+    def _welcome(self, user: Dict[str, Any]) -> None:
+        """After sign-in: when and where you last signed in, and any failed attempts since."""
+        from .sessions import parse
+
+        try:
+            previous = parse(user.get("previous_sign_in"))
+            if previous:
+                self.toast(f"Welcome back. Last sign-in {previous:%a %d %b at %H:%M} on "
+                           f"{user.get('previous_device') or 'another device'}.", "info")
+            failed = int(user.get("failed_since_last") or 0)
+            if failed:
+                self.toast(f"{failed} failed sign-in attempt{'s' * (failed != 1)} on your account since your last "
+                           "visit. If that wasn't you, open My account.", "warning")
+            if (self.accounts is not None and user.get("role") == "Administrator"
+                    and not user.get("totp_enabled")):
+                self.toast("Tip: protect your administrator account with 2-step verification "
+                           "(My account).", "info")
+        except tk.TclError:
+            pass
 
     def _change_password(self) -> None:
         from .admin_gui import ChangePasswordDialog
@@ -1746,6 +1787,8 @@ class ResourceOptimizerApp:
         self.root.after(15000, self._tick)
 
     def close(self) -> None:
+        if self.session_guard is not None:
+            self.session_guard.stop()
         try:
             self.settings["geometry"] = self.root.geometry()
         except tk.TclError:
@@ -1788,19 +1831,35 @@ def launch_desktop_gui(db_path: Optional[str] = None) -> None:
     upgrade_sample_install(db)
     accounts = AccountService(db)
     settings = load_settings()
+    notice = ""
     while True:
         root = tk.Tk()
-        user = run_sign_in(root, db, accounts, PALETTES.get(settings.get("theme", "light"), LIGHT))
+        user = run_sign_in(root, db, accounts, PALETTES.get(settings.get("theme", "light"), LIGHT), notice)
+        notice = ""
         if user is None:
             root.destroy()
             return
-        state = {"signed_out": False}
+        session = accounts.security.start_session(user, used_2fa=bool(user.get("used_2fa")))
+        state: Dict[str, Any] = {"signed_out": False, "notice": ""}
 
-        def sign_out(r: tk.Tk = root, st: Dict[str, bool] = state) -> None:
+        def sign_out(st: Dict[str, Any] = state, sess: Dict[str, Any] = session) -> None:
             st["signed_out"] = True
+            accounts.security.end_session(sess["token"], "SIGN_OUT")
             app.close()
 
-        app = ResourceOptimizerApp(root, db, settings=settings, accounts=accounts, user=user, on_sign_out=sign_out)
-        root.mainloop()
+        def session_ended(_event: str, message: str, st: Dict[str, Any] = state) -> None:
+            # Idle timeout, or ended by an administrator / account disabled (already recorded).
+            st["signed_out"] = True
+            st["notice"] = message
+            app.close()
+
+        app = ResourceOptimizerApp(root, db, settings=settings, accounts=accounts, user=user, on_sign_out=sign_out,
+                                   session=session, on_session_end=session_ended)
+        try:
+            root.mainloop()
+        finally:
+            if not state["signed_out"]:
+                accounts.security.end_session(session["token"], "APP_CLOSED")
         if not state["signed_out"]:
             return
+        notice = state["notice"]

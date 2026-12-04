@@ -6,8 +6,8 @@ Entry points used by :mod:`app.gui`:
   administrator exists yet), the sign-in form and, when required, a forced
   password change, all inside ``root``. Returns the signed-in user dict, or
   ``None`` if the window was closed.
-* ``add_admin_pages(app, accounts)`` adds the admin-only Rooms, Users and
-  Time Slots pages to the main window.
+* ``add_admin_pages(app, accounts)`` adds the admin-only Rooms, Users,
+  Time Slots and Security Center pages to the main window.
 * ``ChangePasswordDialog`` lets a signed-in user change their own password.
 
 Every permission check lives in :mod:`app.accounts`; the GUI only hides what
@@ -19,6 +19,7 @@ from tkinter import messagebox, ttk
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from . import gui as ui
+from . import security
 from .accounts import (
     DISPLAY_PANELS, FACILITY_TYPES, ROLES, AccountService, AdminPermissionError, AuthError, ValidationError,
 )
@@ -30,6 +31,25 @@ ADMIN_ICONS = {"rooms": "⌂", "users": "☺", "slots": "◷"}  # ⌂ ☺ ◷
 Field = Tuple[str, str, str, Sequence[str]]
 
 _USER_ERRORS = (ValidationError, AuthError, AdminPermissionError, ValueError)
+
+
+def add_strength_meter(parent: tk.Misc, variable: tk.Variable, row: int) -> tk.Label:
+    """A 'Strength: Good' label under a new-password field that updates as you type."""
+    palette = getattr(parent.winfo_toplevel(), "_suro_palette", None) or \
+        getattr(parent.winfo_toplevel().master, "_suro_palette", None) or ui.LIGHT
+    colours = [palette["danger"], palette["danger"], palette["warning"], palette["success"], palette["success"]]
+    label = tk.Label(parent, text="", bg=palette["surface"], fg=palette["muted"], anchor="w")
+    label.grid(row=row, column=0, sticky="w", pady=(3, 0))
+
+    def update(*_a: Any) -> None:
+        score, text = security.password_strength(variable.get())
+        if not label.winfo_exists():
+            return
+        label.configure(text=("Strength: " + "▰" * (score + 1) + "▱" * (4 - score) + "  " + text) if text else "",
+                        fg=colours[score])
+
+    variable.trace_add("write", update)
+    return label
 
 
 def _build_fields(parent: tk.Misc, fields: Sequence[Field], values: Dict[str, Any], start_row: int,
@@ -50,11 +70,15 @@ def _build_fields(parent: tk.Misc, fields: Sequence[Field], values: Dict[str, An
             if kind == "combo":
                 widget = ttk.Combobox(parent, textvariable=var, values=list(options), state="readonly", width=width - 2)
             else:
-                widget = ttk.Entry(parent, textvariable=var, width=width, show="•" if kind == "password" else "")
+                widget = ttk.Entry(parent, textvariable=var, width=width,
+                                   show="•" if kind in ("password", "newpassword") else "")
             if key in readonly:
                 widget.configure(state="disabled")
             widget.grid(row=row + 1, column=0, sticky="ew", ipady=2)
             row += 2
+            if kind == "newpassword":
+                add_strength_meter(parent, var, row)
+                row += 1
         variables[key] = var
         if first is None and key not in readonly:
             first = widget
@@ -62,7 +86,7 @@ def _build_fields(parent: tk.Misc, fields: Sequence[Field], values: Dict[str, An
 
 
 def _rows_used(fields: Sequence[Field]) -> int:
-    return sum(1 if f[2] == "check" else 2 for f in fields)
+    return sum({"check": 1, "newpassword": 3}.get(f[2], 2) for f in fields)
 
 
 # =============================================================================
@@ -78,6 +102,7 @@ class FormDialog(tk.Toplevel):
         super().__init__(parent)
         top = parent.winfo_toplevel()
         palette = palette or getattr(top, "_suro_palette", ui.LIGHT)
+        self._suro_palette = palette
         self.configure(bg=palette["surface"])
         self.title(title)
         self.resizable(False, False)
@@ -148,10 +173,10 @@ class ChangePasswordDialog(FormDialog):
         super().__init__(
             parent, "Change your password",
             [("current", "Current password", "password", ()),
-             ("new", "New password", "password", ()),
+             ("new", "New password", "newpassword", ()),
              ("confirm", "Confirm new password", "password", ())],
             on_submit=submit, submit_text="Change password",
-            intro="Use at least 8 characters with a letter and a number.",
+            intro=accounts.password_rules_text() + " Common passwords and your own name are not allowed.",
         )
 
 
@@ -218,7 +243,7 @@ class SignInScreen:
                 if error.winfo_exists():
                     error.configure(text=str(exc))
                     for key, _label, kind, _o in fields:
-                        if kind == "password":
+                        if kind in ("password", "newpassword"):
                             variables[key].set("")
 
         self._submit = submit
@@ -250,7 +275,7 @@ class SignInScreen:
             "Welcome! Let's set things up",
             "Create the administrator account. It manages rooms, users and time slots.",
             [("full_name", "Full name", "entry", ()), ("username", "Username", "entry", ()),
-             ("password", "Password", "password", ()), ("confirm", "Confirm password", "password", ()),
+             ("password", "Password", "newpassword", ()), ("confirm", "Confirm password", "password", ()),
              ("load_demo", "Add sample rooms, accounts and bookings", "check", ())],
             "Create administrator", submit, values={"load_demo": True},
         )
@@ -260,28 +285,57 @@ class SignInScreen:
     def show_login(self, username: str = "", notice: str = "") -> None:
         def submit(v: Dict[str, Any]) -> None:
             user = self.accounts.authenticate(v["username"], v["password"])
-            if user["must_change_password"]:
-                self.show_change_password(user, v["password"])
+            if user.get("two_step_required"):
+                self.show_two_step(user, v["password"])
             else:
-                self._finish(user)
+                self._after_password(user, v["password"])
 
         self._form("Sign in", notice or "Use your university account to book labs and study rooms.",
                    [("username", "Username", "entry", ()), ("password", "Password", "password", ())],
                    "Sign in", submit, values={"username": username}, focus_key="password" if username else None)
         self.footer.configure(text="Forgot your password? Ask an administrator to reset it.")
 
+    def _after_password(self, user: Dict[str, Any], password: str) -> None:
+        if user["must_change_password"]:
+            self.show_change_password(user, password)
+        else:
+            self._finish(user)
+
+    def show_two_step(self, user: Dict[str, Any], password: str) -> None:
+        def submit(v: Dict[str, Any]) -> None:
+            try:
+                done = self.accounts.verify_two_step(user["two_step_ticket"], v["code"])
+            except AuthError as exc:
+                if "too long" in str(exc) or "locked" in str(exc).lower():
+                    self.show_login(user["username"], notice=str(exc))
+                    return
+                raise
+            # Keep the sign-in summary for the welcome message.
+            self._after_password(done, password)
+
+        self._form("2-step verification",
+                   f"Hi {user['full_name'].split(' (')[0]}, enter the 6-digit code from your authenticator app. "
+                   "Lost your phone? Enter one of your recovery codes instead.",
+                   [("code", "Verification code", "entry", ())], "Verify", submit,
+                   secondary=("Back to sign in", lambda: self.show_login(user["username"])))
+        self.footer.configure(text="Codes change every 30 seconds. If one fails, wait for the next.")
+
     def show_change_password(self, user: Dict[str, Any], current_password: str) -> None:
         def submit(v: Dict[str, Any]) -> None:
             if v["new"] != v["confirm"]:
                 raise ValidationError("The two passwords don't match.")
             self.accounts.change_password(user["user_id"], current_password, v["new"])
-            self._finish(self.accounts.get_user(user["user_id"]))
+            fresh = self.accounts.get_user(user["user_id"]) or {}
+            fresh.update({k: user.get(k) for k in ("previous_sign_in", "previous_device", "failed_since_last",
+                                                   "used_2fa")})
+            self._finish(fresh)
 
-        self._form("Choose a new password", f"Hi {user['full_name']}, please replace your temporary password "
-                   "before continuing. Use at least 8 characters with a letter and a number.",
-                   [("new", "New password", "password", ()), ("confirm", "Confirm new password", "password", ())],
+        self._form("Choose a new password", f"Hi {user['full_name']}, please replace your "
+                   f"{'expired' if user.get('password_changed_at') else 'temporary'} password before continuing. "
+                   + self.accounts.password_rules_text(),
+                   [("new", "New password", "newpassword", ()), ("confirm", "Confirm new password", "password", ())],
                    "Save and continue", submit, secondary=("Back to sign in", lambda: self.show_login(user["username"])))
-        self.footer.configure(text="")
+        self.footer.configure(text="Common passwords and passwords containing your name are refused.")
 
     def _finish(self, user: Optional[Dict[str, Any]]) -> None:
         self.user = user
@@ -291,11 +345,11 @@ class SignInScreen:
         self.user = None
         self.done.set(True)
 
-    def run(self) -> Optional[Dict[str, Any]]:
+    def run(self, notice: str = "") -> Optional[Dict[str, Any]]:
         if self.accounts.needs_setup():
             self.show_setup()
         else:
-            self.show_login()
+            self.show_login(notice=notice)
         self.root.wait_variable(self.done)
         try:
             self.root.unbind("<Return>")
@@ -306,8 +360,8 @@ class SignInScreen:
 
 
 def run_sign_in(root: tk.Tk, db: ResourceDatabase, accounts: AccountService,
-                palette: Optional[Dict[str, str]] = None) -> Optional[Dict[str, Any]]:
-    return SignInScreen(root, db, accounts, palette or ui.LIGHT).run()
+                palette: Optional[Dict[str, str]] = None, notice: str = "") -> Optional[Dict[str, Any]]:
+    return SignInScreen(root, db, accounts, palette or ui.LIGHT).run(notice)
 
 
 # =============================================================================
@@ -471,16 +525,52 @@ class UsersPage(_AdminPage):
     title = "Users"
     subtitle = "Create accounts, change roles, reset passwords or disable access."
     columns = (("Username", 130), ("Full name", 240), ("Role", 120), ("Status", 90), ("Last sign-in", 160),
-               ("Password", 130))
+               ("Password", 110), ("2-step", 70))
     stretch_col = "Full name"
     key_field = "user_id"
 
     def __init__(self, master: tk.Misc, app: "ui.ResourceOptimizerApp", accounts: AccountService):
         super().__init__(master, app, accounts)
+        self.more_btn = self.button("Security ▾", self.more_menu)
         self._toggle_btn = self.button(self.disable_text, self.toggle)
         self.button("Reset password", self.reset_password)
         self.button("Edit", self.edit)
         self.button("+  Add user", self.add, "Accent.TButton")
+
+    def more_menu(self) -> None:
+        user = self.selected()
+        if not user:
+            return
+        p = self.app.palette
+        menu = tk.Menu(self, tearoff=0, bg=p["surface"], fg=p["text"], activebackground=p["primary"],
+                       activeforeground=p["on_primary"])
+        menu.add_command(label="View sign-in activity", command=lambda: self.view_activity(user))
+        menu.add_command(label="Unlock account", state="normal" if user.get("locked") else "disabled",
+                         command=lambda: self.act(lambda: self.accounts.unlock_user(self.actor, user["user_id"]),
+                                                  f"{user['username']} unlocked"))
+        menu.add_command(label="Sign out everywhere",
+                         command=lambda: self.act(lambda: self.accounts.sign_out_everywhere(self.actor, user["user_id"]),
+                                                  f"{user['username']} signed out everywhere"))
+        menu.add_command(label="Reset 2-step verification", state="normal" if user.get("totp_enabled") else "disabled",
+                         command=lambda: self.reset_two_step(user))
+        x, y = self.more_btn.winfo_rootx(), self.more_btn.winfo_rooty() + self.more_btn.winfo_height()
+        try:
+            menu.tk_popup(x, y)
+        finally:
+            menu.grab_release()
+
+    def view_activity(self, user: Dict[str, Any]) -> None:
+        page = self.app.pages.get("security")
+        if page is not None:
+            self.app.show_page("security")
+            page.show_user_activity(user["username"])
+
+    def reset_two_step(self, user: Dict[str, Any]) -> None:
+        if messagebox.askyesno("Reset 2-step verification",
+                               f"Turn off 2-step verification for {user['full_name']}? Do this only after checking "
+                               "who is asking (for example, they lost their phone).", parent=self.app.root):
+            self.act(lambda: self.accounts.reset_two_step(self.actor, user["user_id"]),
+                     f"2-step verification reset for {user['username']}")
 
     def refresh(self) -> None:
         if not self.app._is_admin():
@@ -491,9 +581,14 @@ class UsersPage(_AdminPage):
                 return "Not set"
             return "Must change" if u["must_change_password"] else "Set"
 
+        def status(u: Dict[str, Any]) -> str:
+            if not u["is_active"]:
+                return "Disabled"
+            return "Locked" if u.get("locked") else "Active"
+
         self.show(self.accounts.list_users(self.actor), lambda u: (
-            u["username"], u["full_name"], u["role"], "Active" if u["is_active"] else "Disabled",
-            u["last_login"] or "Never", pw_state(u)))
+            u["username"], u["full_name"], u["role"], status(u),
+            u["last_login"] or "Never", pw_state(u), "On" if u.get("totp_enabled") else "Off"))
 
     def add(self) -> None:
         def submit(v: Dict[str, Any]) -> None:
@@ -601,4 +696,8 @@ def add_admin_pages(app: "ui.ResourceOptimizerApp", accounts: AccountService) ->
     app.add_page("rooms", "Rooms", ADMIN_ICONS["rooms"], lambda m: RoomsPage(m, app, accounts), admin_only=True)
     app.add_page("users", "Users", ADMIN_ICONS["users"], lambda m: UsersPage(m, app, accounts), admin_only=True)
     app.add_page("slots", "Time Slots", ADMIN_ICONS["slots"], lambda m: TimeSlotsPage(m, app, accounts),
+                 admin_only=True)
+    from .security_gui import SECURITY_ICON, SecurityCenterPage
+
+    app.add_page("security", "Security", SECURITY_ICON, lambda m: SecurityCenterPage(m, app, accounts),
                  admin_only=True)

@@ -7,20 +7,26 @@ is bypassed.
 """
 
 import datetime
+import json
 import math
 import re
+import secrets
 import sqlite3
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from . import security
+from . import sessions as sec
 
 ROLES = ("Student", "Faculty", "Administrator")
 ADMIN_ROLE = "Administrator"
 FACILITY_TYPES = ("Computer Lab", "Study Room", "AI Research Lab", "Hardware Workshop")
 DISPLAY_PANELS = ("IPS", "OLED", "TN", "VA")
 
+# Defaults; administrators can change both in the Security Center policy.
 MAX_FAILED_ATTEMPTS = 5
 LOCKOUT_MINUTES = 5
+# How long a user has to type their 2-step code after the password was accepted.
+TWO_STEP_TICKET_MINUTES = 5
 
 _TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 
@@ -48,6 +54,14 @@ def _now() -> datetime.datetime:
 
 
 def _public_user(row: sqlite3.Row) -> Dict[str, Any]:
+    keys = row.keys()
+    locked_until = row["locked_until"]
+    locked = False
+    if locked_until:
+        try:
+            locked = datetime.datetime.fromisoformat(locked_until) > _now()
+        except ValueError:
+            locked = False
     return {
         "user_id": row["user_id"],
         "username": row["username"],
@@ -57,6 +71,10 @@ def _public_user(row: sqlite3.Row) -> Dict[str, Any]:
         "must_change_password": bool(row["must_change_password"]),
         "has_password": bool(row["password_hash"]),
         "last_login": row["last_login"],
+        "locked": locked,
+        "locked_until": locked_until if locked else None,
+        "totp_enabled": bool(row["totp_enabled"]) if "totp_enabled" in keys else False,
+        "password_changed_at": row["password_changed_at"] if "password_changed_at" in keys else None,
     }
 
 
@@ -67,6 +85,9 @@ class AccountService:
         self.db = db
         self.conn: sqlite3.Connection = db.conn
         self._lock = db._lock
+        self.security = sec.SecurityService(db)
+        # Password accepted, waiting for the 2-step code: ticket -> (user_id, expires).
+        self._pending_two_step: Dict[str, Tuple[int, datetime.datetime]] = {}
 
     # ------------------------------------------------------------------ helpers
     def _audit(self, event: str, user_id: int, details: str, facility_id: int = 0) -> None:
@@ -74,6 +95,40 @@ class AccountService:
             "INSERT INTO audit_logs (event_type, booking_id, facility_id, user_id, details) VALUES (?, 0, ?, ?, ?)",
             (event, facility_id, user_id, details[:255]),
         )
+
+    def check_password_rules(self, password: str, username: str = "", full_name: str = "") -> None:
+        """Raise ``ValidationError`` if ``password`` breaks the administrator's password policy."""
+        problem = security.password_problems_for(password, self.security.password_policy(), username, full_name)
+        if problem:
+            raise ValidationError(problem)
+
+    def password_rules_text(self) -> str:
+        return self.security.policy_summary()
+
+    def _check_history(self, user_id: int, password: str) -> None:
+        keep = self.security.policy()["password_history"]
+        if not keep:
+            return
+        rows = self.conn.execute(
+            "SELECT password_hash FROM password_history WHERE user_id = ? ORDER BY changed_at DESC, rowid DESC LIMIT ?",
+            (user_id, keep)).fetchall()
+        current = self._fetch_user(user_id)
+        hashes = [r["password_hash"] for r in rows] + ([current["password_hash"]] if current else [])
+        if any(security.verify_password(password, h) for h in hashes if h):
+            raise ValidationError(f"You used this password recently. Choose one you haven't used in your last {keep}.")
+
+    def _store_password(self, user_id: int, pw_hash: str, must_change: int) -> None:
+        stamp = _now().isoformat(sep=" ")
+        self.conn.execute(
+            "UPDATE users SET password_hash = ?, must_change_password = ?, password_changed_at = ? WHERE user_id = ?",
+            (pw_hash, must_change, stamp, user_id))
+        self.conn.execute("INSERT INTO password_history (user_id, password_hash, changed_at) VALUES (?, ?, ?)",
+                          (user_id, pw_hash, stamp))
+        keep = max(self.security.policy()["password_history"], 1)
+        self.conn.execute(
+            "DELETE FROM password_history WHERE user_id = ? AND rowid NOT IN ("
+            "SELECT rowid FROM password_history WHERE user_id = ? ORDER BY changed_at DESC, rowid DESC LIMIT ?)",
+            (user_id, user_id, keep))
 
     def _fetch_user(self, user_id: int) -> Optional[sqlite3.Row]:
         return self.conn.execute("SELECT * FROM users WHERE user_id = ?", (user_id,)).fetchone()
@@ -110,14 +165,15 @@ class AccountService:
             if existing:
                 # A legacy (password-less) account with this name: claim it as admin.
                 self.conn.execute(
-                    "UPDATE users SET full_name = ?, role = ?, password_hash = ?, is_active = 1, must_change_password = 0 WHERE user_id = ?",
-                    (full_name.strip(), ADMIN_ROLE, pw_hash, existing["user_id"]),
+                    "UPDATE users SET full_name = ?, role = ?, password_hash = ?, is_active = 1, must_change_password = 0, "
+                    "password_changed_at = ? WHERE user_id = ?",
+                    (full_name.strip(), ADMIN_ROLE, pw_hash, _now().isoformat(sep=" "), existing["user_id"]),
                 )
                 user_id = existing["user_id"]
             else:
                 cur = self.conn.execute(
-                    "INSERT INTO users (username, full_name, role, password_hash) VALUES (?, ?, ?, ?)",
-                    (username, full_name.strip(), ADMIN_ROLE, pw_hash),
+                    "INSERT INTO users (username, full_name, role, password_hash, password_changed_at) VALUES (?, ?, ?, ?, ?)",
+                    (username, full_name.strip(), ADMIN_ROLE, pw_hash, _now().isoformat(sep=" ")),
                 )
                 user_id = cur.lastrowid
             self._audit("ADMIN_SETUP", user_id, f"Initial administrator '{username}' created")
@@ -125,58 +181,232 @@ class AccountService:
 
     # ---------------------------------------------------------------- sign in
     def authenticate(self, username: str, password: str) -> Dict[str, Any]:
-        """Return the user dict on success, raise ``AuthError`` otherwise."""
+        """Check the password. Returns the user dict on success, raises ``AuthError`` otherwise.
+
+        When the account has 2-step verification turned on, the returned dict has
+        ``two_step_required = True`` and a ``two_step_ticket``; finish with
+        :meth:`verify_two_step`. Otherwise the sign-in is complete.
+        """
         username = security.normalize_username(username)
         generic = "Incorrect username or password."
         with self._lock:
             row = self.conn.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
             if not row or not row["password_hash"]:
                 security.burn_time(password or "x")
+                self.security.on_failed_sign_in(username, None, "Unknown username" if not row else "No password set")
                 raise AuthError(generic)
-            if row["locked_until"]:
-                locked_until = datetime.datetime.fromisoformat(row["locked_until"])
-                if locked_until > _now():
-                    mins = max(1, math.ceil((locked_until - _now()).total_seconds() / 60))
-                    raise AuthError(f"Too many failed attempts. Try again in about {mins} minute(s).")
+            self._check_locked(row)
             if not security.verify_password(password or "", row["password_hash"]):
-                attempts = row["failed_attempts"] + 1
-                locked = None
-                if attempts >= MAX_FAILED_ATTEMPTS:
-                    locked = (_now() + datetime.timedelta(minutes=LOCKOUT_MINUTES)).isoformat()
-                    attempts = 0
-                self.conn.execute(
-                    "UPDATE users SET failed_attempts = ?, locked_until = ? WHERE user_id = ?",
-                    (attempts, locked, row["user_id"]),
-                )
-                self._audit("LOGIN_FAILED", row["user_id"], f"Failed sign-in for '{username}'" + (" (account locked)" if locked else ""))
-                if locked:
-                    raise AuthError(f"Too many failed attempts. Account locked for {LOCKOUT_MINUTES} minutes.")
+                self._register_failure(row, f"Failed sign-in for '{username}'", "Wrong password")
                 raise AuthError(generic)
             if not row["is_active"]:
+                self.security.on_disabled_sign_in(username, row["user_id"])
                 raise AuthError("This account is disabled. Contact an administrator.")
-            new_hash = security.hash_password(password) if security.needs_rehash(row["password_hash"]) else row["password_hash"]
+            if security.needs_rehash(row["password_hash"]):
+                self.conn.execute("UPDATE users SET password_hash = ? WHERE user_id = ?",
+                                  (security.hash_password(password), row["user_id"]))
+            if row["totp_enabled"] and row["totp_secret"]:
+                ticket = secrets.token_urlsafe(16)
+                self._pending_two_step = {t: v for t, v in self._pending_two_step.items() if v[1] > _now()}
+                self._pending_two_step[ticket] = (
+                    row["user_id"], _now() + datetime.timedelta(minutes=TWO_STEP_TICKET_MINUTES))
+                user = _public_user(row)
+                user.update(two_step_required=True, two_step_ticket=ticket)
+                return user
+            return self._complete_sign_in(row)
+
+    def _check_locked(self, row: sqlite3.Row) -> None:
+        if row["locked_until"]:
+            locked_until = datetime.datetime.fromisoformat(row["locked_until"])
+            if locked_until > _now():
+                mins = max(1, math.ceil((locked_until - _now()).total_seconds() / 60))
+                self.security.record_event(sec.SIGN_IN_FAILED, row["username"], row["user_id"], "warning",
+                                           "Tried while the account was locked")
+                raise AuthError(f"Too many failed attempts. Try again in about {mins} minute(s).")
+
+    def _register_failure(self, row: sqlite3.Row, audit_text: str, reason: str, two_step: bool = False) -> None:
+        policy = self.security.policy()
+        attempts = row["failed_attempts"] + 1
+        locked = None
+        if attempts >= policy["max_failed_attempts"]:
+            locked = (_now() + datetime.timedelta(minutes=policy["lockout_minutes"])).isoformat()
+            attempts = 0
+        self.conn.execute(
+            "UPDATE users SET failed_attempts = ?, locked_until = ? WHERE user_id = ?",
+            (attempts, locked, row["user_id"]),
+        )
+        self._audit("LOGIN_FAILED", row["user_id"], audit_text + (" (account locked)" if locked else ""))
+        self.security.on_failed_sign_in(row["username"], row["user_id"], reason, locked=bool(locked), two_step=two_step)
+        if locked:
+            raise AuthError(f"Too many failed attempts. Account locked for {policy['lockout_minutes']} minutes.")
+
+    def _complete_sign_in(self, row: sqlite3.Row, used_2fa: bool = False) -> Dict[str, Any]:
+        summary = self.security.sign_in_summary(row["user_id"], row["username"])
+        must_change = row["must_change_password"]
+        max_age = self.security.policy()["password_max_age_days"]
+        changed = sec.parse(row["password_changed_at"])
+        if max_age and changed and _now() - changed > datetime.timedelta(days=max_age) and not must_change:
+            must_change = 1
+            self.security.record_event(sec.PASSWORD_EXPIRED, row["username"], row["user_id"], "info",
+                                       f"Password older than {max_age} days")
+        self.conn.execute(
+            "UPDATE users SET failed_attempts = 0, locked_until = NULL, last_login = ?, must_change_password = ? "
+            "WHERE user_id = ?",
+            (_now().isoformat(sep=" "), must_change, row["user_id"]),
+        )
+        self._audit("LOGIN", row["user_id"], f"'{row['username']}' signed in")
+        user = _public_user(self._fetch_user(row["user_id"]))
+        user.update(summary)
+        user["used_2fa"] = used_2fa
+        user["two_step_required"] = False
+        return user
+
+    def verify_two_step(self, ticket: str, code: str) -> Dict[str, Any]:
+        """Second sign-in step: a 6-digit authenticator code or a one-time recovery code."""
+        with self._lock:
+            pending = self._pending_two_step.get(ticket or "")
+            if not pending or pending[1] < _now():
+                self._pending_two_step.pop(ticket or "", None)
+                raise AuthError("This sign-in took too long. Enter your password again.")
+            row = self._fetch_user(pending[0])
+            if row is None or not row["is_active"]:
+                self._pending_two_step.pop(ticket, None)
+                raise AuthError("This account is disabled. Contact an administrator.")
+            try:
+                self._check_locked(row)
+            except AuthError:
+                self._pending_two_step.pop(ticket, None)
+                raise
+            code = (code or "").strip()
+            if security.verify_totp(row["totp_secret"], code):
+                self._pending_two_step.pop(ticket, None)
+                return self._complete_sign_in(row, used_2fa=True)
+            if self._use_recovery_code(row, code):
+                self._pending_two_step.pop(ticket, None)
+                return self._complete_sign_in(row, used_2fa=True)
+            try:
+                self._register_failure(row, f"Wrong 2-step code for '{row['username']}'", "Wrong 2-step code",
+                                       two_step=True)
+            except AuthError:
+                self._pending_two_step.pop(ticket, None)
+                raise
+            raise AuthError("That code didn't work. Check your authenticator app and try again.")
+
+    def _use_recovery_code(self, row: sqlite3.Row, code: str) -> bool:
+        if not re.fullmatch(r"[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}", code or ""):
+            return False
+        stored = json.loads(row["recovery_codes"] or "[]")
+        digest = security.hash_recovery_code(code)
+        if digest not in stored:
+            return False
+        stored.remove(digest)
+        self.conn.execute("UPDATE users SET recovery_codes = ? WHERE user_id = ?", (json.dumps(stored), row["user_id"]))
+        self.security.record_event(sec.RECOVERY_CODE_USED, row["username"], row["user_id"], "warning",
+                                   f"{len(stored)} recovery codes left")
+        self.security.raise_alert("RECOVERY_CODE_USED", "info",
+                                  f"'{row['username']}' signed in with a recovery code ({len(stored)} left).",
+                                  row["user_id"], row["username"])
+        return True
+
+    # ------------------------------------------------------- 2-step settings
+    def _confirm_password(self, row: Optional[sqlite3.Row], password: str) -> sqlite3.Row:
+        if not row or not security.verify_password(password or "", row["password_hash"]):
+            raise AuthError("Current password is incorrect.")
+        return row
+
+    def begin_two_step_setup(self, user_id: int) -> Dict[str, str]:
+        """A new secret to show the user; nothing is saved until they confirm a code."""
+        with self._lock:
+            row = self._fetch_user(user_id)
+            if not row:
+                raise ValidationError("User not found.")
+            secret = security.generate_totp_secret()
+            return {"secret": secret, "formatted": security.format_secret(secret),
+                    "uri": security.provisioning_uri(secret, row["username"])}
+
+    def enable_two_step(self, user_id: int, secret: str, code: str, current_password: str) -> List[str]:
+        """Turn on 2-step verification after checking one code. Returns the recovery codes (shown once)."""
+        with self._lock:
+            row = self._confirm_password(self._fetch_user(user_id), current_password)
+            if not security.verify_totp(secret, code):
+                raise ValidationError("That code doesn't match. Make sure the key was entered correctly and "
+                                      "your device's clock is right, then try the newest code.")
+            codes = security.generate_recovery_codes()
             self.conn.execute(
-                "UPDATE users SET failed_attempts = 0, locked_until = NULL, last_login = ?, password_hash = ? WHERE user_id = ?",
-                (_now().isoformat(sep=" "), new_hash, row["user_id"]),
-            )
-            self._audit("LOGIN", row["user_id"], f"'{username}' signed in")
-            return _public_user(self._fetch_user(row["user_id"]))
+                "UPDATE users SET totp_secret = ?, totp_enabled = 1, recovery_codes = ? WHERE user_id = ?",
+                (secret, json.dumps([security.hash_recovery_code(c) for c in codes]), user_id))
+            self._audit("TWO_STEP_ENABLED", user_id, f"'{row['username']}' turned on 2-step verification")
+            self.security.record_event(sec.TWO_STEP_ENABLED, row["username"], user_id)
+            return codes
+
+    def disable_two_step(self, user_id: int, current_password: str) -> None:
+        with self._lock:
+            row = self._confirm_password(self._fetch_user(user_id), current_password)
+            self._clear_two_step(row, f"'{row['username']}' turned off 2-step verification")
+
+    def new_recovery_codes(self, user_id: int, current_password: str) -> List[str]:
+        with self._lock:
+            row = self._confirm_password(self._fetch_user(user_id), current_password)
+            if not row["totp_enabled"]:
+                raise ValidationError("Turn on 2-step verification first.")
+            codes = security.generate_recovery_codes()
+            self.conn.execute("UPDATE users SET recovery_codes = ? WHERE user_id = ?",
+                              (json.dumps([security.hash_recovery_code(c) for c in codes]), user_id))
+            self.security.record_event(sec.TWO_STEP_ENABLED, row["username"], user_id, "info", "New recovery codes")
+            return codes
+
+    def recovery_codes_left(self, user_id: int) -> int:
+        with self._lock:
+            row = self._fetch_user(user_id)
+            return len(json.loads(row["recovery_codes"] or "[]")) if row else 0
+
+    def _clear_two_step(self, row: sqlite3.Row, text: str, by_admin: str = "") -> None:
+        self.conn.execute("UPDATE users SET totp_secret = NULL, totp_enabled = 0, recovery_codes = NULL "
+                          "WHERE user_id = ?", (row["user_id"],))
+        self._audit("TWO_STEP_DISABLED", row["user_id"], text)
+        self.security.record_event(sec.TWO_STEP_DISABLED, row["username"], row["user_id"],
+                                   "warning" if by_admin else "info", f"Reset by {by_admin}" if by_admin else "")
+
+    def reset_two_step(self, actor: Dict[str, Any], user_id: int) -> None:
+        """Administrator: turn off 2-step for someone who lost their phone."""
+        with self._lock:
+            admin = self._require_admin(actor)
+            row = self._fetch_user(user_id)
+            if not row:
+                raise ValidationError(f"User #{user_id} not found.")
+            if not row["totp_enabled"]:
+                raise ValidationError(f"'{row['username']}' doesn't use 2-step verification.")
+            self._clear_two_step(row, f"{admin['username']} reset 2-step verification for '{row['username']}'",
+                                 by_admin=admin["username"])
+
+    def unlock_user(self, actor: Dict[str, Any], user_id: int) -> None:
+        with self._lock:
+            admin = self._require_admin(actor)
+            row = self._fetch_user(user_id)
+            if not row:
+                raise ValidationError(f"User #{user_id} not found.")
+            self.conn.execute("UPDATE users SET failed_attempts = 0, locked_until = NULL WHERE user_id = ?", (user_id,))
+            self._audit("USER_UNLOCKED", admin["user_id"], f"Unlocked '{row['username']}'")
+            self.security.record_event(sec.ACCOUNT_UNLOCKED, row["username"], user_id, "info",
+                                       f"Unlocked by {admin['username']}")
+
+    def sign_out_everywhere(self, actor: Dict[str, Any], user_id: int) -> int:
+        with self._lock:
+            admin = self._require_admin(actor)
+            return self.security.revoke_user_sessions(user_id, admin["username"])
 
     def change_password(self, user_id: int, current_password: str, new_password: str) -> None:
         with self._lock:
             row = self._fetch_user(user_id)
             if not row or not security.verify_password(current_password, row["password_hash"]):
                 raise AuthError("Current password is incorrect.")
-            problem = security.password_problems(new_password)
-            if problem:
-                raise ValidationError(problem)
+            self.check_password_rules(new_password, row["username"], row["full_name"])
             if current_password == new_password:
                 raise ValidationError("New password must be different from the current one.")
-            self.conn.execute(
-                "UPDATE users SET password_hash = ?, must_change_password = 0 WHERE user_id = ?",
-                (security.hash_password(new_password), user_id),
-            )
+            self._check_history(user_id, new_password)
+            self._store_password(user_id, security.hash_password(new_password), 0)
             self._audit("PASSWORD_CHANGED", user_id, f"'{row['username']}' changed their password")
+            self.security.record_event(sec.PASSWORD_CHANGED, row["username"], user_id)
 
     def get_user(self, user_id: int) -> Optional[Dict[str, Any]]:
         with self._lock:
@@ -185,9 +415,10 @@ class AccountService:
 
     # ------------------------------------------------------------------ users
     def _validate_new_user(self, username: str, full_name: str, role: str, password: str) -> None:
-        problem = security.username_problems(username) or security.password_problems(password)
+        problem = security.username_problems(username)
         if problem:
             raise ValidationError(problem)
+        self.check_password_rules(password, username, full_name)
         if not (full_name or "").strip():
             raise ValidationError("Full name is required.")
         if role not in ROLES:
@@ -209,8 +440,10 @@ class AccountService:
             self._validate_new_user(username, full_name, role, password)
             try:
                 cur = self.conn.execute(
-                    "INSERT INTO users (username, full_name, role, password_hash, must_change_password) VALUES (?, ?, ?, ?, ?)",
-                    (username, full_name.strip(), role, security.hash_password(password), int(must_change_password)),
+                    "INSERT INTO users (username, full_name, role, password_hash, must_change_password, password_changed_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    (username, full_name.strip(), role, security.hash_password(password), int(must_change_password),
+                     _now().isoformat(sep=" ")),
                 )
             except sqlite3.IntegrityError:
                 raise ValidationError(f"Username '{username}' is already taken.")
@@ -250,6 +483,8 @@ class AccountService:
             if new_active != bool(row["is_active"]):
                 changes.append("enabled" if new_active else "disabled")
             self._audit("USER_UPDATED", admin["user_id"], f"Updated '{row['username']}': {', '.join(changes) or 'no changes'}")
+            if not new_active and row["is_active"]:
+                self.security.revoke_user_sessions(user_id, admin["username"], "Account disabled")
             return _public_user(self._fetch_user(user_id))
 
     def reset_password(self, actor: Dict[str, Any], user_id: int, new_password: str) -> None:
@@ -259,14 +494,14 @@ class AccountService:
             row = self._fetch_user(user_id)
             if not row:
                 raise ValidationError(f"User #{user_id} not found.")
-            problem = security.password_problems(new_password)
-            if problem:
-                raise ValidationError(problem)
-            self.conn.execute(
-                "UPDATE users SET password_hash = ?, must_change_password = ?, failed_attempts = 0, locked_until = NULL WHERE user_id = ?",
-                (security.hash_password(new_password), int(user_id != admin["user_id"]), user_id),
-            )
+            self.check_password_rules(new_password, row["username"], row["full_name"])
+            self._store_password(user_id, security.hash_password(new_password), int(user_id != admin["user_id"]))
+            self.conn.execute("UPDATE users SET failed_attempts = 0, locked_until = NULL WHERE user_id = ?", (user_id,))
             self._audit("PASSWORD_RESET", admin["user_id"], f"Reset password for '{row['username']}'")
+            self.security.record_event(sec.PASSWORD_RESET, row["username"], user_id, "info",
+                                       f"Reset by {admin['username']}")
+            if user_id != admin["user_id"]:
+                self.security.revoke_user_sessions(user_id, admin["username"], "Password was reset")
 
     # ------------------------------------------------------------------ rooms
     def list_rooms(self, include_inactive: bool = True) -> List[Dict[str, Any]]:

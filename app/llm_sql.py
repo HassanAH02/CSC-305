@@ -21,7 +21,8 @@ SYSTEM_PROMPT = """You turn questions about a university's room booking and cour
 
 The database is SQLite. Write exactly one read-only SELECT statement. Do not use WITH; use subqueries instead.
 Never write INSERT, UPDATE, DELETE, DROP, ALTER, PRAGMA, ATTACH or more than one statement.
-Never select password_hash, failed_attempts or locked_until.
+Never select password_hash, failed_attempts, locked_until, totp_secret or recovery_codes, and never read the
+login_sessions, security_events, security_alerts, security_settings or password_history tables.
 Add LIMIT 500 unless the query aggregates to a few rows.
 Use readable column aliases (snake_case). Prefer the current term unless the question says otherwise.
 Instructor names are stored as text in courses.instructor and match users.full_name for faculty.
@@ -139,6 +140,18 @@ def parse_reply(text: str) -> Tuple[str, str]:
 _FORBIDDEN = re.compile(r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|REPLACE|ATTACH|DETACH|PRAGMA|VACUUM|CREATE)\b", re.I)
 
 
+_SENSITIVE = re.compile(
+    r"password_hash|failed_attempts|locked_until|totp_secret|recovery_codes|\btoken\b|"
+    r"login_sessions|security_events|security_alerts|security_settings|password_history", re.I)
+# Columns removed from any row Claude's SQL returns (e.g. from SELECT * FROM users).
+SENSITIVE_COLUMNS = frozenset({"password_hash", "failed_attempts", "locked_until", "totp_secret", "recovery_codes"})
+
+
+def scrub_rows(rows):
+    """Drop credential columns from result rows."""
+    return [{k: v for k, v in r.items() if k not in SENSITIVE_COLUMNS} for r in rows]
+
+
 def check_sql(sql: str) -> None:
     """Extra guard on Claude's SQL, on top of the database's read-only check."""
     if ";" in sql:
@@ -147,5 +160,5 @@ def check_sql(sql: str) -> None:
         raise PermissionError("Only SELECT queries are allowed.")
     if _FORBIDDEN.search(sql):
         raise PermissionError("Blocked a statement that could change the database.")
-    if re.search(r"password_hash|failed_attempts|locked_until", sql, re.I):
-        raise PermissionError("Password data is never shown in search results.")
+    if _SENSITIVE.search(sql):
+        raise PermissionError("Password and sign-in security data is never shown in search results.")

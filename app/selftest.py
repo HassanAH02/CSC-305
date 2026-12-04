@@ -81,7 +81,34 @@ def run_automated_verification_suite() -> bool:
         f"sections in {len(terms)} terms; booking over {lesson['course_code']} refused."
     )
 
+    # Test 7: Security Center - sessions, lockout alert, 2-step verification
+    from . import security
+    from .accounts import AccountService, AuthError
+    from .database import DEMO_PASSWORD
+
+    accounts = AccountService(db)
+    admin = accounts.authenticate("halhashim", DEMO_PASSWORD)
+    session = accounts.security.start_session(admin)
+    for _ in range(5):
+        try:
+            accounts.authenticate("salsafwan", "wrong-password")
+        except AuthError:
+            pass
+    alerts = {a["alert_type"] for a in accounts.security.alerts(admin, "Open")}
+    assert "ACCOUNT_LOCKED" in alerts, "A lockout must raise a security alert"
+    student_id = next(u["user_id"] for u in accounts.list_users(admin) if u["username"] == "talsugair")
+    setup = accounts.begin_two_step_setup(student_id)
+    accounts.enable_two_step(student_id, setup["secret"], security.totp_code(setup["secret"]), DEMO_PASSWORD)
+    step = accounts.authenticate("talsugair", DEMO_PASSWORD)
+    assert step["two_step_required"], "2-step accounts must be asked for a code"
+    accounts.verify_two_step(step["two_step_ticket"], security.totp_code(setup["secret"]))
+    accounts.security.end_session(session["token"])
+    history = accounts.security.session_history(admin, days=1)
+    assert history and history[0]["end_reason"] == "Signed out", "Sign-out must be recorded"
+    print(f"[PASS] Test 7 (Security Center): sign-in/out recorded ({history[0]['duration']}), lockout alert raised, "
+          "2-step code required and accepted.")
+
     print("-" * 78)
-    print("ALL 6 VERIFICATION SUITES PASSED (100% PASS RATE | 0 DOUBLE-BOOKINGS)")
+    print("ALL 7 VERIFICATION SUITES PASSED (100% PASS RATE | 0 DOUBLE-BOOKINGS)")
     print("=" * 78)
     return True

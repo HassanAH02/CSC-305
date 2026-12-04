@@ -93,8 +93,13 @@ def has_sample_rooms(db) -> bool:
 
 def upgrade_sample_install(db) -> Dict[str, int]:
     """Gives a demo database made by an earlier version its courses and population."""
-    if not has_sample_rooms(db) or is_populated(db):
+    if not has_sample_rooms(db):
         return {}
+    if is_populated(db):
+        # Sample installs from before the Security Center get a sign-in history.
+        from .security_seed import seed_sign_in_history
+
+        return seed_sign_in_history(db)
     with db._lock:
         courses = db.conn.execute("SELECT COUNT(*) FROM courses").fetchone()[0]
     if not courses:
@@ -224,6 +229,9 @@ def populate_campus(db, today: Optional[datetime.date] = None, seed: int = 305) 
             raise
 
     counts.update(_seed_bookings(db, rng, day, students, faculty_ids))
+    from .security_seed import seed_sign_in_history
+
+    counts.update(seed_sign_in_history(db, seed=seed))
     with db._lock:
         db.conn.execute(
             "INSERT INTO audit_logs (event_type, booking_id, facility_id, user_id, details) VALUES (?, 0, 0, 0, ?)",
