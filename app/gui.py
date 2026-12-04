@@ -1590,6 +1590,9 @@ class ResourceOptimizerApp:
         from .courses_gui import CoursesPage  # imported here: courses_gui imports this module
 
         self.add_page("courses", "Courses & Terms", ICONS["courses"], lambda m: CoursesPage(m, self))
+        from .learning_gui import add_learning_page  # imported here: learning_gui imports this module
+
+        add_learning_page(self)
         from .planner_gui import PLANNER_ICON, PlannerPage  # imported here: planner_gui imports this module
 
         self.add_page("planner", "Study Planner", PLANNER_ICON, lambda m: PlannerPage(m, self))
@@ -1848,6 +1851,9 @@ def launch_desktop_gui(db_path: Optional[str] = None) -> None:
     from .population import upgrade_sample_install
 
     upgrade_sample_install(db)
+    from .learning_seed import upgrade_learning
+
+    upgrade_learning(db)
     accounts = AccountService(db)
     settings = load_settings()
     notice = ""

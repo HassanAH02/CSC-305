@@ -238,5 +238,138 @@ CREATE TABLE IF NOT EXISTS office_hours (
     location VARCHAR(120) NOT NULL DEFAULT '',
     mode ENUM('In person', 'Online', 'In person or online') NOT NULL DEFAULT 'In person',
     note VARCHAR(255) NOT NULL DEFAULT '',
+
+-- Student information system (app/sis.py): registration periods, seat limits and waitlists,
+-- grades and transcript, fees and payments (simulated), student requests, final exams, notifications.
+CREATE TABLE IF NOT EXISTS sis_periods (
+    term_id INT NOT NULL,
+    period ENUM('registration', 'add_drop', 'withdrawal', 'exams', 'grade_entry') NOT NULL,
+    opens_on DATE NOT NULL,
+    closes_on DATE NOT NULL,
+    PRIMARY KEY (term_id, period),
+    FOREIGN KEY (term_id) REFERENCES terms(term_id) ON DELETE CASCADE,
+    CHECK (opens_on <= closes_on)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS sis_seat_limits (
+    course_id INT PRIMARY KEY,
+    seat_limit INT NOT NULL CHECK (seat_limit >= 0),
+    FOREIGN KEY (course_id) REFERENCES courses(course_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS sis_waitlist (
+    waitlist_id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    course_id INT NOT NULL,
+    term_id INT NOT NULL,
+    course_code VARCHAR(16) NOT NULL,
+    added_at DATETIME NOT NULL,
+    status ENUM('Waiting', 'Enrolled', 'Removed', 'Skipped') NOT NULL DEFAULT 'Waiting',
+    note VARCHAR(200) NOT NULL DEFAULT '',
+    INDEX idx_sis_waitlist_course (course_id, status, waitlist_id),
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    FOREIGN KEY (course_id) REFERENCES courses(course_id) ON DELETE CASCADE,
+    FOREIGN KEY (term_id) REFERENCES terms(term_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS sis_grades (
+    grade_id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    term_code VARCHAR(10) NOT NULL,
+    term_name VARCHAR(80) NOT NULL,
+    course_code VARCHAR(16) NOT NULL,
+    title VARCHAR(160) NOT NULL DEFAULT '',
+    credits INT NOT NULL DEFAULT 3,
+    course_id INT NULL,
+    total DECIMAL(5,1) NULL,
+    grade VARCHAR(3) NOT NULL,
+    status ENUM('Draft', 'Submitted', 'Published') NOT NULL DEFAULT 'Draft',
+    source VARCHAR(40) NOT NULL DEFAULT 'Instructor',
+    entered_by INT NULL,
+    updated_at DATETIME NOT NULL,
+    published_at DATETIME NULL,
+    UNIQUE (user_id, term_code, course_code),
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS sis_fee_profiles (
+    user_id INT PRIMARY KEY,
+    category VARCHAR(40) NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS sis_charges (
+    charge_id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    term_code VARCHAR(10) NOT NULL,
+    category VARCHAR(20) NOT NULL,
+    description VARCHAR(160) NOT NULL,
+    amount DECIMAL(10,2) NOT NULL,
+    due_date DATE NOT NULL,
+    auto TINYINT(1) NOT NULL DEFAULT 0,
+    created_at DATETIME NOT NULL,
+    created_by INT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS sis_payments (
+    payment_id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    amount DECIMAL(10,2) NOT NULL CHECK (amount > 0),
+    method VARCHAR(30) NOT NULL,
+    reference VARCHAR(80) NOT NULL DEFAULT '',   -- never a full card number: 'card ending 1111'
+    receipt_no VARCHAR(20) NOT NULL DEFAULT '',
+    paid_at DATETIME NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS sis_requests (
+    request_id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    kind VARCHAR(40) NOT NULL,
+    term_id INT NULL,
+    course_code VARCHAR(16) NOT NULL DEFAULT '',
+    reason TEXT NOT NULL,
+    details TEXT NOT NULL,
+    attachment VARCHAR(260) NOT NULL DEFAULT '',
+    status ENUM('Submitted', 'Approved', 'Rejected', 'Cancelled') NOT NULL DEFAULT 'Submitted',
+    route ENUM('Instructor', 'Registrar') NOT NULL DEFAULT 'Registrar',
+    submitted_at DATETIME NOT NULL,
+    decided_by INT NULL,
+    decided_at DATETIME NULL,
+    decision_note VARCHAR(500) NOT NULL DEFAULT '',
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    FOREIGN KEY (term_id) REFERENCES terms(term_id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS sis_credit_overrides (
+    user_id INT NOT NULL,
+    term_id INT NOT NULL,
+    max_credits INT NOT NULL,
+    PRIMARY KEY (user_id, term_id),
+    FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE,
+    FOREIGN KEY (term_id) REFERENCES terms(term_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS sis_exams (
+    exam_id INT AUTO_INCREMENT PRIMARY KEY,
+    term_id INT NOT NULL,
+    course_code VARCHAR(16) NOT NULL,
+    title VARCHAR(160) NOT NULL DEFAULT '',
+    exam_date DATE NOT NULL,
+    time_slot VARCHAR(20) NOT NULL,
+    rooms VARCHAR(255) NOT NULL DEFAULT '',
+    students INT NOT NULL DEFAULT 0,
+    published TINYINT(1) NOT NULL DEFAULT 0,
+    UNIQUE (term_id, course_code),
+    FOREIGN KEY (term_id) REFERENCES terms(term_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS sis_notifications (
+    note_id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    message VARCHAR(400) NOT NULL,
+    created_at DATETIME NOT NULL,
+    is_read TINYINT(1) NOT NULL DEFAULT 0,
     FOREIGN KEY (user_id) REFERENCES users(user_id) ON DELETE CASCADE
 ) ENGINE=InnoDB;

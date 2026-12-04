@@ -145,6 +145,25 @@ The university year has two terms, **First Semester** (late August to early Janu
 
 ![Courses & Terms](docs/screenshots/courses_terms.png)
 
+### My Courses: Blackboard-style course pages
+
+The **My Courses** page gives every course section a course page, like Blackboard Learn, inside the app. Students see the sections they are registered in, instructors (Faculty) see the sections they teach, and administrators see every section (and can add extra teaching staff to a section). Each course has seven tabs:
+
+* **Announcements** from the instructor, with pinning.
+* **Content**: the syllabus and lecture files by week, links (e.g. recordings) and notes. Files are stored in the database, open in the default app and can be saved; instructors upload files, and can hide an item until it is ready.
+* **Discussions**: threads with replies. Instructors can pin, lock and delete threads.
+* **Assignments**: instructions, an attached brief, a due date, a late window and a penalty per late day. Students attach a file and/or type an answer and can resubmit until it is graded. Instructors grade each student with a score and written feedback in one window (**Save and next**), including paper hand-ins and zero for missing work.
+* **Quizzes & Exams**: quizzes, a midterm and a final with an opening window, a time limit with a countdown (it submits itself at zero), and multiple-choice, true/false and short-answer questions. Multiple-choice and true/false are marked at once; short answers wait for the instructor in **Attempts and marking**. Correct answers are shown after the quiz closes.
+* **Grades**: students see every mark, the feedback, their running total and letter grade on the IAU scale (A+ 95, A 90, B+ 85, B 80, C+ 75, C 70, D+ 65, D 60). Instructors get a **grade centre** with every student against every item, the total, letter and absence, with CSV export and editable category weights (assignments, labs, project, quizzes, midterm, final; 100% in total).
+* **Attendance** with **QR check-in**: the instructor presses **Start QR check-in** and shows the window on the projector. Students scan the QR code with their phone and paste the text, or type the 6-digit code, under **Check in to class**. The code changes every 30 seconds, so a photo sent to a friend at home stops working, and after 10 minutes students are marked Late. The register can be edited (e.g. Excused). Absence of 15% shows a warning and 25% means the student is denied the final exam (**DN**), shown in the grade centre too.
+
+The left column lists the courses and a **To do** list (due assignments, open quizzes; for instructors, work waiting to be graded). The sample data gives every current-term section a full term: weekly lecture PDFs, announcements, discussions with replies, graded assignments with feedback, an assignment and the final project still open, quizzes and a midterm with marked attempts, a quiz open now, a scheduled final exam and the attendance of every class so far. Existing sample databases get this content the next time the app starts. Code: `app/learning.py` (rules and permissions), `app/learning_gui.py` (page and windows), `app/learning_seed.py` (sample content).
+
+![My Courses: a student's grades](docs/screenshots/learning_student_grades.png)
+![Grade centre (dark theme)](docs/screenshots/learning_grade_centre.png)
+![QR check-in](docs/screenshots/learning_qr_checkin.png)
+![Taking a quiz](docs/screenshots/learning_quiz.png)
+
 ### Study Planner: AI course registration and a plan for every year
 
 The **Study Planner** page is an AI academic advisor built on the official CCSIT study plans (`app/study_plans.py`, all course titles in English):
