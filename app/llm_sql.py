@@ -22,7 +22,8 @@ SYSTEM_PROMPT = """You turn questions about a university's room booking and cour
 The database is SQLite. Write exactly one read-only SELECT statement. Do not use WITH; use subqueries instead.
 Never write INSERT, UPDATE, DELETE, DROP, ALTER, PRAGMA, ATTACH or more than one statement.
 Never select password_hash, failed_attempts, locked_until, totp_secret or recovery_codes, and never read the
-login_sessions, security_events, security_alerts, security_settings or password_history tables.
+login_sessions, security_events, security_alerts, security_settings or password_history tables, nor the
+student-record tables sis_grades, sis_charges, sis_payments, sis_fee_profiles, sis_requests or sis_notifications.
 Add LIMIT 500 unless the query aggregates to a few rows.
 Use readable column aliases (snake_case). Prefer the current term unless the question says otherwise.
 Instructor names are stored as text in courses.instructor and match users.full_name for faculty.
@@ -142,7 +143,8 @@ _FORBIDDEN = re.compile(r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|REPLACE|AT
 
 _SENSITIVE = re.compile(
     r"password_hash|failed_attempts|locked_until|totp_secret|recovery_codes|\btoken\b|"
-    r"login_sessions|security_events|security_alerts|security_settings|password_history", re.I)
+    r"login_sessions|security_events|security_alerts|security_settings|password_history|"
+    r"sis_grades|sis_charges|sis_payments|sis_fee_profiles|sis_requests|sis_notifications", re.I)
 # Columns removed from any row Claude's SQL returns (e.g. from SELECT * FROM users).
 SENSITIVE_COLUMNS = frozenset({"password_hash", "failed_attempts", "locked_until", "totp_secret", "recovery_codes"})
 
@@ -161,4 +163,5 @@ def check_sql(sql: str) -> None:
     if _FORBIDDEN.search(sql):
         raise PermissionError("Blocked a statement that could change the database.")
     if _SENSITIVE.search(sql):
-        raise PermissionError("Password and sign-in security data is never shown in search results.")
+        raise PermissionError("Passwords, sign-in security data, grades, fees and student requests are never shown "
+                              "in search results.")

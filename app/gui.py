@@ -1586,6 +1586,9 @@ class ResourceOptimizerApp:
         from .planner_gui import PLANNER_ICON, PlannerPage  # imported here: planner_gui imports this module
 
         self.add_page("planner", "Study Planner", PLANNER_ICON, lambda m: PlannerPage(m, self))
+        from .sis_gui import add_sis_page  # imported here: sis_gui imports this module
+
+        add_sis_page(self)
         self.add_page("bookings", "Bookings", ICONS["bookings"], lambda m: BookingsPage(m, self))
         self.add_page("matcher", "Hardware Matcher", ICONS["matcher"], lambda m: MatcherPage(m, self))
         self.add_page("forecast", "Forecast", ICONS["forecast"], lambda m: ForecastPage(m, self))

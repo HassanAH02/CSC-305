@@ -28,6 +28,10 @@ class PlannerPage(ui.Page):
     def __init__(self, master: tk.Misc, app: "ui.ResourceOptimizerApp"):
         super().__init__(master, app)
         self.svc = AdvisorService(app.db, app.academics)
+        from .sis import SisService
+
+        # official registration rules: periods, holds, credit limits, seat limits, fees and waitlists
+        self.svc.sis = SisService(app.db, app.academics)
         self.terms: List[Dict[str, Any]] = []
         self.term_id: Optional[int] = None
         self.view = "register"

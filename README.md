@@ -77,6 +77,44 @@ The sample data includes a month of realistic sign-in history for the sample acc
 
 ![2-step verification setup](docs/screenshots/security_two_step.png)
 
+### Student Records: registration, transcript, fees and exams (like the IAU student system)
+
+![Student Records: registration with seats and waitlists](docs/screenshots/records_registration.png)
+
+A **Student Records** page in the sidebar is the registrar's system (`app/sis.py`, screens in `app/sis_gui.py`). What you see depends on who signs in:
+
+**Students**
+
+* **Overview**: cumulative GPA, academic standing, credits earned and this term's credits against your limit, balance due, holds that block registration, your next final exams, the registration calendar of each term and notifications (a seat opened, a request was decided, a grade was published, a payment arrived).
+* **Registration**: every section of the term with its schedule, room, instructor, **seats left** and **waitlist**. *Add course* checks the registration period, holds, prerequisites, clashes with your timetable and your credit limit (21, 14 on academic warning, 24 with an approved overload). A full section puts you on its **waitlist**; when someone drops, or the registrar adds seats, the first student who still fits is registered automatically and notified. You can drop freely during *Registration* and *Add / drop*; after that the button becomes **Withdraw (W)** until the withdrawal deadline. The Study Planner's auto-registration follows the same rules.
+* **Transcript**: every term with its courses, grades, points, **term GPA**, **cumulative GPA** and standing, on the Saudi 5-point scale (A+ 5.0, A 4.75, B+ 4.5, B 4.0, C+ 3.5, C 3.0, D+ 2.5, D 2.0, F 1.0). W and IP don't count; a repeated course counts its latest grade. Standing: Excellent (4.5+), Very good (3.75+), Good (2.75+), Pass (2.0+), **Academic warning** below 2.0; three warnings in a row put an academic hold on registration. A term GPA of 4.5+ with 12+ credits makes the honours list. *Open printable transcript* opens it in your browser to print or save as PDF.
+* **Degree audit**: your official study plan grouped into University requirements, Mathematics and science, College requirements, Major requirements, Major electives and Co-op / graduation project, with each course done, in progress or remaining, the percentage complete and the expected graduation term.
+* **Fees** (simulated, no money moves): tuition by fee category (government sponsored: no tuition; self-funded parallel program: SAR 1,100 per credit hour; international scholarship: covered), the student services fee and lab fees, recalculated when you add or drop in the add / drop week. Pay by Mada, Visa / Mastercard (the card is checked and only the last 4 digits are kept; try `4111 1111 1111 1111`), Apple Pay, SADAD or bank transfer and get a receipt number. An unpaid balance after the due date is a **financial hold**.
+* **Requests**: absence excuse, make-up exam and grade appeal go to the course instructor; course withdrawal, term withdrawal, credit overload, change of program, exam conflict and official transcript go to the registrar. Attach a document, follow the status, cancel while it waits. Approved withdrawals give a W at once, an overload raises the limit to 24 and a change of program switches your study plan.
+* **Exams**: your final exam timetable with dates, times and rooms.
+
+**Instructors (Dr. / teacher accounts)**
+
+* **Final grades**: your sections and class lists. Type a total out of 100 (the letter follows the scale) or a grade such as DN (denied for absence) or IC, or **Import from LMS** to take the totals from a gradebook, then **Submit to registrar**. Published grades can only be changed by the registrar (after a grade appeal).
+* **Requests to review**: the absence excuses, make-up exams and grade appeals of your own students, to approve or reject with a note.
+* **Exams**: the final exams of your courses.
+
+**Registrar** (the `registrar` account and administrators)
+
+* Pick any student at the top to see and act on their registration (no period or prerequisite limits), transcript, audit, fees (add a charge, fine, waiver or refund, change the fee category) and requests; a list of every student with a balance, overdue first.
+* **Grades**: the grade status of every section (not started, entered, submitted, published). **Publish** makes grades visible, updates GPAs, notifies students and feeds passed courses into the Study Planner's prerequisites.
+* **Inbox**: every request, with approve / reject.
+* **Exams**: **Generate timetable** places every course's final exam in the exam weeks (Sunday to Thursday, three sittings a day) so no student has two exams at once and as few as possible have two in a day, in rooms with enough seats; move an exam (clashes are reported), publish or hide it.
+* **Calendar & seats**: the dates of registration, add / drop, withdrawal, final exams and grade submission for each term (defaults follow the term dates), and the sections that are full or have a waitlist. *Set seats…* on the Registration tab changes a section's limit.
+
+The sample campus gets a full record: every student's past terms with grades (a few repeated or withdrawn courses and three students on academic warning), fee categories, charges and payments for every term (some overdue, with late fees), early registration for next term with full sections and waitlists, draft and submitted grades in some sections, about 25 requests waiting or decided, and a published final exam timetable. An LMS gradebook can supply final totals through `app.sis.register_grade_source(name, fn)` or a module `app/lms.py` with `final_totals(db, course_id)`. AI Search never reads grades, fees, payments or requests. The tables are also in `schema/schema_mysql.sql`.
+
+![Transcript](docs/screenshots/records_transcript.png)
+![Degree audit, dark mode](docs/screenshots/records_degree_audit_dark.png)
+![Fees and payments](docs/screenshots/records_fees.png)
+![Registrar: requests inbox](docs/screenshots/records_requests_inbox.png)
+![Registrar: final exam timetable](docs/screenshots/records_exams.png)
+
 ### Blackboard courses and the two-term calendar
 
 The university year has two terms, **First Semester** (late August to early January) and **Second Semester** (mid January to the end of May). Classes run Sunday to Thursday.

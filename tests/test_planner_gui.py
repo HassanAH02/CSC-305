@@ -31,6 +31,18 @@ class TestPlannerPage(unittest.TestCase):
         AcademicService(self.db).load_sample_courses()
         self.accounts = AccountService(self.db)
         self.student = self.accounts.authenticate("salsafwan", DEMO_PASSWORD)
+        # registration follows the student system's periods: keep add / drop open on the day the tests run
+        import datetime
+
+        from app.sis import SisService
+
+        sis = SisService(self.db)
+        today = datetime.date.today()
+        for term in sis.academics.list_terms():
+            sis._store_period(term["term_id"], "registration", today - datetime.timedelta(days=60),
+                              today - datetime.timedelta(days=30))
+            sis._store_period(term["term_id"], "add_drop", today - datetime.timedelta(days=1),
+                              today + datetime.timedelta(days=30))
         self.root = new_window()
         self.app = gui.ResourceOptimizerApp(self.root, self.db, settings={}, accounts=self.accounts,
                                             user=self.student, on_sign_out=lambda: None)
