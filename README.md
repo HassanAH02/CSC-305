@@ -48,6 +48,19 @@ Team (Group 5MA2, Team 6): Hassan Adnan ALHashim, Anas Almaghshi, Mishary Al-Kha
 
 **Try it in your browser, no download:** click the badge above (or *Code > Codespaces > Create codespace*), wait for it to build, then open the **Desktop (app)** port (6080) from the *Ports* tab and click **Connect**. The app is already running there. Details in [.devcontainer/README.md](.devcontainer/README.md).
 
+### Run the full app with the full database
+
+The repository includes the full sample campus database, [database/smart_university.db](database/smart_university.db) (207 accounts, 103 courses, registrations, bookings, grades, fees, Blackboard content and sign-in history). To open the app with it, install Python 3.10 or newer, download the repository (*Code > Download ZIP*, or `git clone`), then:
+
+| Computer | Desktop app | Web version (`pip install -e ".[web]"` first) |
+|---|---|---|
+| Windows | double-click `start.bat` | `start.bat --web` |
+| Mac / Linux | `./start.sh` | `./start.sh --web` |
+
+Sign in as `admin` with password `Campus#2026`, or as any sample user (for example `registrar` or the student `s2611001`) with `Demo2026!`. Your changes are saved in `database/my_university.db`; delete it to start again from the full data. More in [database/README.md](database/README.md).
+
+**Host it for other people with Docker:** `docker compose up -d` starts the web version with its own PostgreSQL database on http://localhost:8000. The first visit creates the administrator and can add the same sample campus. Set `POSTGRES_PASSWORD` and `SURO_SECRET_KEY` in a `.env` file first.
+
 ### Download for Mac and Linux
 
 **[Download the latest version](https://github.com/HassanAH02/CSC-305/releases/latest)**, then pick your file under *Assets*:

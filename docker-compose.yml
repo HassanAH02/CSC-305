@@ -1,0 +1,46 @@
+# One command runs the whole web app with its own PostgreSQL database:
+#
+#   docker compose up -d
+#
+# then open http://localhost:8000 . The first visit asks you to create the
+# administrator account and offers to add the sample campus. Data is kept in
+# the "db-data" volume, so it survives restarts and upgrades.
+# Before putting it on the internet, change the passwords below (or put them
+# in a .env file next to this one) and serve it behind HTTPS.
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: university
+      POSTGRES_USER: suro
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U suro -d university"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web:
+    build: .
+    image: smart-university:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SURO_DB_URL: postgresql://suro:${POSTGRES_PASSWORD:-change-me}@db:5432/university
+      # Signs the sign-in cookies. Set your own long random value in .env.
+      SURO_SECRET_KEY: ${SURO_SECRET_KEY:-}
+      # Set to 1 once the site is served over HTTPS.
+      SURO_SECURE_COOKIES: ${SURO_SECURE_COOKIES:-0}
+    ports:
+      - "${SURO_PORT:-8000}:8000"
+    volumes:
+      - app-data:/data
+
+volumes:
+  db-data:
+  app-data:
