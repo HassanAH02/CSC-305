@@ -1,0 +1,19 @@
+Demo SU App v2.0 (Smart University Resource Optimizer)
+
+Needs Python 3.9 or newer. Nothing else to install.
+Keep smart_university.db in the same folder as the .py file.
+
+Windows: double-click "Run on Windows.bat"
+Mac:     double-click "Run on Mac.command" (first time: right-click > Open)
+Linux:   ./run_linux.sh
+
+Self-test: python Smart_University_Resource_Optimizer.py --self-test   (should show 38/38 passed)
+
+Sign-in accounts:
+  admin / Admin2026
+  team: halhashim, talsugair, aalmaghshi, salsafwan, halajmi, malkhalb / Team2026
+  faculty e.g. ralmarri / Faculty2026
+  student e.g. s2211637 / Student2026
+
+README.md has full details and the demo script. DATABASE.md describes the database.
+build_database.py and smart_university.sql can rebuild the database from scratch.
