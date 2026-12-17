@@ -12,3 +12,4 @@ dist/
 # Local app databases
 *.db
 *.whl
+!database/smart_university.db

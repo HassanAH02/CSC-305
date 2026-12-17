@@ -1,0 +1,16 @@
+.git
+.github
+.devcontainer
+.vscode
+**/__pycache__
+*.db
+build
+dist
+Assignment1
+arti303_project
+lab01
+lab02-updated
+*.ipynb
+docs
+packaging
+tests
